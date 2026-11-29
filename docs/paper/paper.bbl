@@ -1,0 +1,184 @@
+\begin{thebibliography}{21}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Baeza-Yates et~al.(1999)Baeza-Yates, Gavald{\`a}, Navarro, and
+  Scheihing]{BaezaYates1999}
+R.~A. Baeza-Yates, R.~Gavald{\`a}, G.~Navarro, and R.~Scheihing.
+\newblock Bounding the expected length of longest common subsequences and
+  forests.
+\newblock \emph{Theory of Computing Systems}, 32\penalty0 (4):\penalty0
+  435--452, 1999.
+\newblock URL \url{https://doi.org/10.1007/s002240000125}.
+
+\bibitem[Boutet~de Monvel(1999)]{BoutetDeMonvel1999}
+J.~Boutet~de Monvel.
+\newblock Extensive simulations for longest common subsequences: finite size
+  scaling, a cavity solution, and configuration space properties.
+\newblock \emph{The European Physical Journal B}, 7\penalty0 (2):\penalty0
+  293--308, 1999.
+\newblock \doi{10.1007/s100510050616}.
+\newblock URL \url{https://arxiv.org/abs/cond-mat/9809280}.
+
+\bibitem[Boutet~de Monvel(2000)]{BoutetDeMonvel2000}
+J.~Boutet~de Monvel.
+\newblock Mean-field approximations to the longest common subsequence problem.
+\newblock \emph{Physical Review E}, 62\penalty0 (1):\penalty0 204--209, 2000.
+\newblock \doi{10.1103/PhysRevE.62.204}.
+\newblock URL \url{https://arxiv.org/abs/cond-mat/9810119}.
+
+\bibitem[Bukh and Cox(2022)]{BukhCox2022}
+B.~Bukh and C.~Cox.
+\newblock Periodic words, common subsequences and frogs.
+\newblock \emph{The Annals of Applied Probability}, 32\penalty0 (2):\penalty0
+  1295--1332, 2022.
+\newblock \doi{10.1214/21-AAP1709}.
+\newblock URL \url{https://arxiv.org/abs/1912.03510}.
+
+\bibitem[Chv{\'a}tal and Sankoff(1975)]{ChvatalSankoff1975}
+V.~Chv{\'a}tal and D.~Sankoff.
+\newblock Longest common subsequences of two random sequences.
+\newblock \emph{Journal of Applied Probability}, 12\penalty0 (2):\penalty0
+  306--315, 1975.
+\newblock URL \url{https://doi.org/10.2307/3212444}.
+
+\bibitem[Crochemore et~al.(2001)Crochemore, Iliopoulos, Pinzon, and
+  Reid]{Crochemore2001}
+M.~Crochemore, C.~S. Iliopoulos, Y.~J. Pinzon, and J.~F. Reid.
+\newblock A fast and practical bit-vector algorithm for the longest common
+  subsequence problem.
+\newblock \emph{Information Processing Letters}, 80\penalty0 (6):\penalty0
+  279--285, 2001.
+\newblock URL \url{https://doi.org/10.1016/S0020-0190(01)00182-X}.
+
+\bibitem[Dan{\v{c}}{\'i}k(1994)]{Dancik1994}
+V.~Dan{\v{c}}{\'i}k.
+\newblock \emph{Expected length of longest common subsequences}.
+\newblock PhD thesis, University of Warwick, 1994.
+\newblock URL \url{https://wrap.warwick.ac.uk/id/eprint/107547/}.
+
+\bibitem[Dan{\v{c}}{\'i}k and Paterson(1995)]{DancikPaterson1995}
+V.~Dan{\v{c}}{\'i}k and M.~Paterson.
+\newblock Upper bounds for the expected length of a longest common subsequence
+  of two binary sequences.
+\newblock \emph{Random Structures \& Algorithms}, 6\penalty0 (4):\penalty0
+  449--458, 1995.
+\newblock URL \url{https://doi.org/10.1002/rsa.3240060408}.
+
+\bibitem[de~Moura and Ullrich(2021)]{Lean4}
+L.~de~Moura and S.~Ullrich.
+\newblock The {Lean~4} theorem prover and programming language.
+\newblock In \emph{Automated Deduction -- CADE 28}, volume 12699 of
+  \emph{Lecture Notes in Computer Science}, pages 625--635. Springer, 2021.
+\newblock \doi{10.1007/978-3-030-79876-5_37}.
+\newblock URL \url{https://lean-lang.org/papers/lean4.pdf}.
+
+\bibitem[Deken(1979)]{Deken1979}
+J.~G. Deken.
+\newblock Some limit results for longest common subsequences.
+\newblock \emph{Discrete Mathematics}, 26\penalty0 (1):\penalty0 17--31, 1979.
+\newblock URL \url{https://doi.org/10.1016/0012-365X(79)90057-8}.
+
+\bibitem[Frazier(2026{\natexlab{a}})]{Repo}
+Z.~Frazier.
+\newblock Lean~4 formalization, solvers, standalone {C++17} verifiers, and
+  certificates for lower bounds on the {Chv{\'a}tal--Sankoff} constant.
+\newblock GitHub repository, tag \texttt{corner-automata-2026},
+  2026{\natexlab{a}}.
+\newblock URL \url{https://github.com/zfrzr/chvatal-sankoff}.
+
+\bibitem[Frazier(2026{\natexlab{b}})]{ZenodoCerts}
+Z.~Frazier.
+\newblock Verified lower-bound certificates for the {Chv{\'a}tal--Sankoff}
+  constants ($k=2,3,4$).
+\newblock Zenodo dataset, 2026{\natexlab{b}}.
+\newblock URL \url{https://doi.org/10.5281/zenodo.24492459}.
+
+\bibitem[Heineman et~al.(2024)Heineman, Miller, Reichman, Salls,
+  S{\'a}rk{\"o}zy, and Soiffer]{Heineman2024}
+G.~T. Heineman, C.~Miller, D.~Reichman, A.~Salls, G.~N. S{\'a}rk{\"o}zy, and
+  D.~Soiffer.
+\newblock Improved lower bounds on the expected length of longest common
+  subsequences.
+\newblock Preprint, arXiv:2407.10925, 2024.
+\newblock URL \url{https://arxiv.org/abs/2407.10925}.
+\newblock Published as D.~Soiffer, A.~Salls, C.~Miller, D.~Reichman,
+  G.~S{\'a}rk{\"o}zy, and G.~Heineman, in \emph{Proc.\ 2025 IEEE Int.\ Symp.\
+  Information Theory (ISIT)}, pp.~1--6,
+  \url{https://doi.org/10.1109/ISIT63088.2025.11195592}.
+
+\bibitem[Hyyr{\"o}(2004)]{Hyyro2004}
+H.~Hyyr{\"o}.
+\newblock Bit-parallel {LCS}-length computation revisited.
+\newblock In \emph{Proceedings of the 15th Australasian Workshop on
+  Combinatorial Algorithms (AWOCA)}, pages 16--27, 2004.
+\newblock URL \url{https://api.semanticscholar.org/CorpusID:17541778}.
+\newblock Algorithm reproduced in H.~Hyyr{\"o}, \emph{Mining bit-parallel
+  LCS-length algorithms}, LNCS \textbf{10508}, Springer, 2017, pp.~214--220,
+  \url{https://doi.org/10.1007/978-3-319-67428-5_18}; open access at
+  \url{https://trepo.tuni.fi/handle/10024/119236}.
+
+\bibitem[Jack(2026)]{Jack2026}
+L.~Jack.
+\newblock Lower bounds on the {Chv{\'a}tal--Sankoff} constants for alphabets of
+  size 3 to 15.
+\newblock GitHub repository, 2026.
+\newblock URL
+  \url{https://github.com/leandrejack-afk/chvatal-sankoff-bound/tree/bb3b815/lower}.
+\newblock Indexed in T.~Tao et al., \emph{Optimization Problems}
+  (\texttt{constants/31b.md}),
+  \url{https://github.com/teorth/optimizationproblems/blob/main/constants/31b.md}.
+
+\bibitem[Kiwi et~al.(2005)Kiwi, Loebl, and
+  Matou{\v{s}}ek]{KiwiLoeblMatousek2005}
+M.~Kiwi, M.~Loebl, and J.~Matou{\v{s}}ek.
+\newblock Expected length of the longest common subsequence for large
+  alphabets.
+\newblock \emph{Advances in Mathematics}, 197\penalty0 (2):\penalty0 480--498,
+  2005.
+\newblock \doi{10.1016/j.aim.2004.10.012}.
+\newblock URL \url{https://arxiv.org/abs/math/0308234}.
+
+\bibitem[Kiwi and Soto(2009)]{KiwiSoto2009}
+M.~A. Kiwi and J.~A. Soto.
+\newblock On a speculated relation between {Chv{\'a}tal--Sankoff} constants of
+  several sequences.
+\newblock \emph{Combinatorics, Probability and Computing}, 18\penalty0
+  (4):\penalty0 517--532, 2009.
+\newblock \doi{10.1017/S0963548309009900}.
+\newblock URL \url{https://arxiv.org/abs/0810.1066}.
+
+\bibitem[Lueker(2009)]{Lueker2009}
+G.~S. Lueker.
+\newblock Improved bounds on the average length of longest common subsequences.
+\newblock \emph{Journal of the ACM}, 56\penalty0 (3):\penalty0 Art.~17, 1--38,
+  2009.
+\newblock URL \url{https://doi.org/10.1145/1516512.1516519}.
+
+\bibitem[McDiarmid(1989)]{McDiarmid1989}
+C.~McDiarmid.
+\newblock On the method of bounded differences.
+\newblock In J.~Siemons, editor, \emph{Surveys in Combinatorics, 1989}, volume
+  141 of \emph{London Mathematical Society Lecture Note Series}, pages
+  148--188. Cambridge University Press, 1989.
+\newblock URL \url{https://doi.org/10.1017/CBO9781107359949.008}.
+\newblock See also C.~McDiarmid, \emph{Concentration}, Algorithms and
+  Combinatorics \textbf{16}, Springer, 1998, pp.~195--248,
+  \url{https://doi.org/10.1007/978-3-662-12788-9_6}.
+
+\bibitem[Rosenfeld(2024)]{Rosenfeld2024}
+M.~Rosenfeld.
+\newblock Upper bounds on the average edit distance between two random strings.
+\newblock Preprint, arXiv:2407.18113, 2024.
+\newblock URL \url{https://arxiv.org/abs/2407.18113}.
+
+\bibitem[Tomar(2026)]{Tomar2026}
+T.~S. Tomar.
+\newblock Certified upper bounds for the {Chv{\'a}tal--Sankoff} constant.
+\newblock Hexagon preprint, 2026.
+\newblock URL \url{https://hexagonmath.org/2611.00467v2}.
+
+\end{thebibliography}

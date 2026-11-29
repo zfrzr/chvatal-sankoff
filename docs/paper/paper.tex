@@ -1,0 +1,1722 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\usepackage[letterpaper,textwidth=400pt,textheight=630pt]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{listings}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+
+\numberwithin{equation}{section}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\E}{\mathbb{E}}
+\renewcommand{\P}{\mathbb{P}}
+\newcommand{\bits}{\{0,1\}}
+\newcommand{\lcs}{\operatorname{lcs}}
+\newcommand{\ind}[1]{[\,#1\,]}
+\newcommand{\pre}[2]{#1_{1:#2}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\mv}[1]{\textsf{#1}}
+\newcommand{\ctz}{\operatorname{ctz}}
+\newcommand{\doi}[1]{doi:\,\href{https://doi.org/#1}{\nolinkurl{#1}}}
+\setlength{\emergencystretch}{2em}
+
+\lstdefinelanguage{lean}{
+  keywords={theorem,def,structure,where,fun,let,if,then,else,by,match,with},
+  sensitive=true, comment=[l]{--}, string=[b]"}
+\lstset{language=lean,basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,
+  keywordstyle=\bfseries,frame=single,framerule=0.3pt,rulecolor=\color{black!30},
+  xleftmargin=8pt,xrightmargin=8pt,breaklines=true,literate=
+  {∀}{{$\forall$}}1 {≤}{{$\le$}}1 {→}{{$\to$}}1 {∃}{{$\exists$}}1 {∧}{{$\land$}}1
+  {∨}{{$\lor$}}1}
+
+\title{Certified lower bounds above \texorpdfstring{$0.8$}{0.8}\texorpdfstring{\\}{ }for the
+Chv\'atal--Sankoff constant\texorpdfstring{\\}{ }via a symmetric dynamic-programming automaton}
+\author{Zachary Frazier\thanks{Independent Researcher, Seattle, WA, USA. ORCID:
+\href{https://orcid.org/0009-0007-7212-9769}{0009-0007-7212-9769}.}}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+The Chv\'atal--Sankoff constant $\gamma$ is the limit of $\E[L_n]/n$, where $L_n$ is the
+length of a longest common subsequence of two independent, uniformly random binary strings
+of length $n$. Its value is unknown, and proved lower bounds have improved only slowly since
+1975. We introduce the \emph{balanced corner automaton}, a finite-state machine that reads
+the two strings one letter at a time and remembers only an L-shaped strip along the right
+and bottom edges of the longest-common-subsequence dynamic-programming table. The
+construction treats the two strings symmetrically and has no tuning parameter other than
+the width of the strip. A lower bound on $\gamma$ is certified by an integer potential on
+the states that satisfies one linear inequality per state. We prove that such certificates
+are sound, that the bounds they give converge to $\gamma$ as the strip widens, and that
+only states whose two arms have equal height need to be stored. The result is
+$\gamma>0.8001$, which crosses $0.8$ and improves the previous record of $0.7927$. Its
+certificate has about six billion states, was computed on a single workstation, and is
+checked in exact integer arithmetic by an independent verifier. The soundness proofs are
+formalized in Lean~4 using only its core library, and a smaller certificate, giving
+$\gamma>0.7942$, is checked inside the Lean kernel. The same construction for alphabets of
+three and four letters improves the best known lower bounds to $\gamma_3>0.6955$ and
+$\gamma_4>0.6256$.
+\end{abstract}
+
+%======================================================================
+\section{Introduction}\label{sec:intro}
+%======================================================================
+
+For finite binary words $u,v\in\bits^*$, let $\lcs(u,v)$ be the length of a longest common
+subsequence of $u$ and $v$. Let $X=X_1X_2\cdots$ and $Y=Y_1Y_2\cdots$ be independent
+sequences of independent uniform bits, and write $\pre{X}{i}=X_1\cdots X_i$. Chv\'atal and
+Sankoff~\cite{ChvatalSankoff1975} showed by superadditivity and Fekete's lemma that
+$L_n=\lcs(\pre{X}{n},\pre{Y}{n})$ satisfies
+\[
+  \gamma:=\lim_{n\to\infty}\frac{\E[L_n]}{n}=\sup_{n\ge1}\frac{\E[L_n]}{n}.
+\]
+The exact value of $\gamma$ remains open. Simulations place it near
+$0.8122$~\cite{Dancik1994,BoutetDeMonvel1999,BukhCox2022}, while rigorous lower and upper
+bounds have narrowed slowly over five decades (\cref{tab:history}).
+
+\begin{table}[t]\centering\footnotesize
+\begin{tabular}{@{}lllll@{}}\toprule
+Year & Authors & Lower bound & Upper bound & Verification\\\midrule
+1975 & Chv\'atal and Sankoff~\cite{ChvatalSankoff1975} & 0.727272 & 0.866595 & analytic\\
+1979 & Deken~\cite{Deken1979} & 0.7615 & & Markov chain\\
+1995 & Dan\v{c}\'ik and Paterson~\cite{Dancik1994,DancikPaterson1995} & 0.773911 & 0.837623 & Markov chain / spectral\\
+2009 & Lueker~\cite{Lueker2009} & 0.788071 & 0.826280 & interval / fixed-point\\
+2024 & Heineman et al.~\cite{Heineman2024} & 0.792665992 & & window-pair solver\\
+2026 & Tomar~\cite{Tomar2026} & & 0.821963 & Lean~4 (Mathlib)\\
+\midrule
+     & this paper (\cref{thm:main-kernel}) & 0.794282793 & & Lean~4 kernel (core + limit)\\
+     & this paper (\cref{thm:main-checker}) & 0.800198854 & & standalone C++17 verifier\\\bottomrule
+\end{tabular}
+\caption{Proved bounds on the binary Chv\'atal--Sankoff constant $\gamma$. Our rates are
+truncated, not rounded.}\label{tab:history}
+\end{table}
+
+\subsection*{From window pairs to dynamic-programming frontiers}
+The previous record lower bounds, due to Lueker~\cite{Lueker2009} and to Heineman et
+al.~\cite{Heineman2024}, come from a controlled Markov chain on pairs of look-ahead windows
+$(A,B)\in\bits^\ell\times\bits^\ell$. When the first letters of the two windows match, both
+are consumed for a reward of $1$. When they differ, the first letter of either $A$ or $B$
+must be discarded, and the shortened window is refilled with a fresh random bit. A discarded
+letter is forgotten, so the automaton has to commit early to a single alignment, and its raw
+state space grows as $4^\ell$: the bound $0.7927$ of~\cite{Heineman2024} needed
+$\ell=21$, that is, $4^{21}$ raw window pairs.
+
+One can do much better by keeping dynamic-programming information about the window instead
+of discarding letters. A natural first step---tracking one capped row of the LCS table along
+a window of $Y$---already needs orders of magnitude fewer states than window pairs. But it
+is awkward in three ways: it treats $X$ and $Y$ differently, which costs a factor of two in
+symmetry reduction; the row height has to be capped at a tuning parameter $c_{\max}$; and it
+needs three moves of unequal weights ($1$, $1$, and $2$).
+
+The \emph{balanced corner automaton} introduced here avoids all three. Its only parameter is
+an integer $w\ge1$, and we call $W=2w$ its width. A state $(x,y,d^v,d^h)\in\bits^{4w}$
+holds the last $w$ letters read from each of $X$ and $Y$, together with two binary vectors
+$d^v,d^h\in\bits^w$. These describe two staircases of $0/1$ steps that lie at or below the
+LCS table along the last $w$ cells of the right and bottom edges of the rectangle spanned by
+the two prefixes. The two edges meet in an L-shaped corner, which gives the automaton its
+name. There is no cap, and
+there are only two moves, \mv{down} and \mv{right}, each of weight $1$. A move appends one
+fresh bit to one of the strings and updates the opposite arm of the corner by a single pass
+of the LCS recurrence.
+
+\Cref{fig:corner} shows a corner of half-width $w=3$ and one move. In panel~(a) the
+circled numbers are entries of the LCS table along the two arms, and the small labels are
+the increments stored in $d^v$ and $d^h$. (In this example the entries are exact; in general
+the automaton only tracks lower bounds for them.) A \mv{down} move collects the first
+increment of the vertical arm as its reward, here $1$, and then reads a fresh bit of $X$,
+which adds a row to the rectangle. Panel~(b) shows the result when the fresh bit is $1$:
+the window of $X$ has moved down by one letter, the horizontal arm has been recomputed along
+the new bottom row, and the corner entry has risen from $3$ to $4$. The automaton never
+stores the table. \Cref{sec:automaton} shows that the two windows and the two arms are
+enough to carry out this update.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=0.66cm,y=0.66cm]
+  %---------------- panel (a): before the move ----------------
+  \fill[black!8] (0,0) rectangle (2,-2);
+  \fill[blue!6] (2,0) rectangle (5,-2);
+  \fill[blue!6] (0,-2) rectangle (2,-5);
+  \fill[blue!12] (2,-2) rectangle (5,-5);
+  \draw[black!30] (0,0) grid (5,-5);
+  \draw[thick] (0,0) rectangle (5,-5);
+
+  % Top labels (B then y)
+  \foreach \l [count=\j] in {1,0,0,1,1} { \node at (\j-0.5,0.42) {$\l$}; }
+  \draw[|-|] (0.05,0.95) -- (1.95,0.95) node[midway,above=1pt] {\small $B$};
+  \draw[|-|] (2.05,0.95) -- (4.95,0.95) node[midway,above=1pt] {\small $y$};
+  \node[font=\small] at (2.5,1.72) {$Y$};
+
+  % Left labels (A then x)
+  \foreach \l [count=\i] in {0,1,1,0,1} { \node at (-0.42,-\i+0.5) {$\l$}; }
+  \draw[|-|] (-0.95,-0.05) -- (-0.95,-1.95) node[midway,left=1pt] {\small $A$};
+  \draw[|-|] (-0.95,-2.05) -- (-0.95,-4.95) node[midway,left=1pt] {\small $x$};
+  \node[font=\small] at (-1.75,-2.5) {$X$};
+
+  % L-corner boundary
+  \draw[line width=2.2pt,blue!70!black] (2,-5) -- (5,-5) -- (5,-2);
+
+  % Horizontal leg (c_h=2, d^h=010 -> 2,2,3,3)
+  \foreach \v [count=\j from 0] in {2,2,3,3} {
+    \node[circle,draw,fill=white,inner sep=1.3pt,font=\scriptsize] at (2+\j,-5) {$\v$};
+  }
+  \foreach \s [count=\j] in {0,1,0} {
+    \node[font=\scriptsize,below=3pt,blue!70!black] at (1.5+\j,-5) {$+\s$};
+  }
+
+  % Vertical leg (c_v=2, d^v=100 -> 2,3,3,3; corner already drawn)
+  \foreach \v [count=\i from 0] in {2,3,3} {
+    \node[circle,draw,fill=white,inner sep=1.3pt,font=\scriptsize] at (5,-2-\i) {$\v$};
+  }
+  \foreach \s [count=\i] in {1,0,0} {
+    \node[font=\scriptsize,right=3pt,blue!70!black] at (5,-1.5-\i) {$+\s$};
+  }
+
+  \node[font=\scriptsize,above right] at (5,-2) {$c_v=2$};
+  \node[font=\scriptsize,below left] at (2,-5) {$c_h=2$};
+  \node[font=\footnotesize,fill=black!8,inner sep=1pt] at (1,-1) {$A\times B$};
+  \node[font=\footnotesize,fill=blue!12,inner sep=1pt] at (3.5,-3.5) {$x\times y$};
+  \node[font=\small] at (2.5,-7.2) {(a) a corner of half-width $3$};
+
+  %---------------- panel (b): after down, fresh bit 1 ----------------
+  \begin{scope}[shift={(10.2,0)}]
+  \fill[black!8] (0,0) rectangle (2,-3);
+  \fill[blue!6] (2,0) rectangle (5,-3);
+  \fill[blue!6] (0,-3) rectangle (2,-6);
+  \fill[blue!12] (2,-3) rectangle (5,-6);
+  \draw[black!30] (0,0) grid (5,-6);
+  \draw[thick] (0,0) rectangle (5,-6);
+  % the new row
+  \draw[line width=1.1pt,orange!85!black] (0,-5) rectangle (5,-6);
+
+  \foreach \l [count=\j] in {1,0,0,1,1} { \node at (\j-0.5,0.42) {$\l$}; }
+  \draw[|-|] (0.05,0.95) -- (1.95,0.95) node[midway,above=1pt] {\small $B$};
+  \draw[|-|] (2.05,0.95) -- (4.95,0.95) node[midway,above=1pt] {\small $y$};
+  \node[font=\small] at (2.5,1.72) {$Y$};
+
+  \foreach \l [count=\i] in {0,1,1,0,1} { \node at (-0.42,-\i+0.5) {$\l$}; }
+  \node[text=orange!85!black] at (-0.42,-5.5) {$\mathbf{1}$};
+  \draw[|-|] (-0.95,-0.05) -- (-0.95,-2.95) node[midway,left=1pt] {\small $A'$};
+  \draw[|-|] (-0.95,-3.05) -- (-0.95,-5.95) node[midway,left=1pt] {\small $x'$};
+  \node[font=\small] at (-1.75,-3.0) {$X$};
+
+  \draw[line width=2.2pt,blue!70!black] (2,-6) -- (5,-6) -- (5,-3);
+
+  % Horizontal leg (c_h'=2, d^h=011 -> 2,2,3,4)
+  \foreach \v [count=\j from 0] in {2,2,3,4} {
+    \node[circle,draw,fill=white,inner sep=1.3pt,font=\scriptsize] at (2+\j,-6) {$\v$};
+  }
+  \foreach \s [count=\j] in {0,1,1} {
+    \node[font=\scriptsize,below=3pt,blue!70!black] at (1.5+\j,-6) {$+\s$};
+  }
+
+  % Vertical leg (c_v'=3, d^v=001 -> 3,3,3,4; corner already drawn)
+  \foreach \v [count=\i from 0] in {3,3,3} {
+    \node[circle,draw,fill=white,inner sep=1.3pt,font=\scriptsize] at (5,-3-\i) {$\v$};
+  }
+  \foreach \s [count=\i] in {0,0,1} {
+    \node[font=\scriptsize,right=3pt,blue!70!black] at (5,-2.5-\i) {$+\s$};
+  }
+
+  \node[font=\scriptsize,above right] at (5,-3) {$c_v'=3$};
+  \node[font=\scriptsize,below left] at (2,-6) {$c_h'=2$};
+  \node[font=\footnotesize,fill=black!8,inner sep=1pt] at (1,-1.5) {$A'\times B$};
+  \node[font=\footnotesize,fill=blue!12,inner sep=1pt] at (3.5,-4.5) {$x'\times y$};
+  \node[font=\small] at (2.5,-7.2) {(b) after \mv{down} with fresh bit $1$};
+  \end{scope}
+\end{tikzpicture}
+\caption{(a) The balanced corner of half-width $w=3$ for $A=01$, $B=10$, $x=101$, $y=011$
+(\cref{ex:corner}). Circled values are $\lcs(A\,\pre{x}{i},By)$ on the vertical leg
+($c_v=2$, $d^v=100$) and $\lcs(Ax,B\,\pre{y}{j})$ on the horizontal leg ($c_h=2$,
+$d^h=010$), meeting at the corner value $c_v+s_v=c_h+s_h=3$. (b) The same corner after a
+\mv{down} move that reads the fresh bit $1$ (outlined row). The reward $d^v_1=1$ has been
+added to $c_v$, the oldest window letter has passed into the prefix ($A'=011$, $x'=011$),
+and the arms are now $d^v=001$ and $d^h=011$.}\label{fig:corner}
+\end{figure}
+
+The symmetric, uncapped geometry pays off in several ways. The state space has a Klein
+four-group of symmetries (swap $X$ and $Y$, or flip all bits). It also admits what we call
+\emph{two-sided leading-ones erasure}: window letters that sit behind a run of initial
+$1$-steps on either arm can never influence a later transition, so they may be set to zero.
+Every move has weight $1$, so soundness is a one-step induction, and alternating blocks of
+$w$ \mv{down} moves and $w$ \mv{right} moves give a short proof that the best certifiable
+rate tends to $\gamma$ as $w\to\infty$. Finally, whenever the two arm heights differ by
+$1$, advancing the taller arm restores balance within at most $w$ steps. Contracting these
+forced chains lets us store only balanced states, which cuts the state count by a further
+factor of about $2.4$ with no loss of rigor. Across $W=16,\dots,24$ the number of stored
+states grows by a factor of roughly $2.7$ per unit of $W$, against $4$ for window pairs,
+and this is what brings a width-$24$ certificate, and a bound above $0.8$, within reach of
+a single workstation.
+
+\subsection*{Main results}
+We call a bound \emph{certified} when it follows from a finite system of integer
+inequalities, recorded in an explicit certificate, that has been checked independently of
+the solver that produced it. The check is carried out either inside the Lean~4 kernel
+(\cref{thm:main-kernel}) or by a standalone verifier working in exact arithmetic
+(\cref{thm:main-checker,thm:main-kary}).
+
+A \emph{corner certificate} of half-width $w$ (\cref{def:cert}) assigns an integer potential
+$u(s)\in\{0,\dots,K\}$ to a closed set of corner states, in such a way that at every state
+some move (\mv{down} or \mv{right}) achieves expected step reward plus potential drift at
+least $R/S$. Summing this inequality over $n$ steps, where the potentials telescope
+(\cref{thm:corner-main}), gives a lower bound on the diagonal maximum
+$D_r=\max_{i+j=r}\lcs(\pre{X}{i},\pre{Y}{j})$, namely $\E[D_{n+2w}]\ge(R/S)\,n-K/S$.
+Maximizing over the split $i+j=r$ does not raise the asymptotic growth rate above
+$\gamma/2$ (\cref{prop:diag-limit}), so every corner certificate proves $\gamma\ge 2R/S$.
+
+For binary strings we prove two bounds, which differ in how they are verified.
+
+\begin{theorem}[Lean~4 kernel-checked up to the classical limit]\label{thm:main-kernel}
+\[
+  \gamma\ge\frac{13{,}325{,}854}{2^{24}}=0.794282793\ldots;
+\]
+in particular, $\gamma>0.794282793$. Explicitly, the Lean~4 kernel proves that for every
+rational $p/q < 13{,}325{,}854/2^{24}$, $\E[L_m]/m \ge p/q$ for all sufficiently large $m$;
+identifying $\lim_{m\to\infty}\E[L_m]/m$ with $\gamma\in\mathbb{R}$ is the classical
+Chv\'atal--Sankoff limit~\cite{ChvatalSankoff1975}.
+\end{theorem}
+
+\begin{theorem}[computer-assisted, independently verified]\label{thm:main-checker}
+\[
+  \gamma\ge\frac{859{,}206{,}978}{2^{30}}=0.800198854\ldots;
+\]
+in particular, $\gamma>0.800198854$.
+\end{theorem}
+
+The same construction for alphabets of $3$ and $4$ letters gives the bounds
+$\gamma_3>0.6955$ and $\gamma_4>0.6256$ of \cref{thm:main-kary} in \cref{sec:kary}.
+\Cref{tab:trust} lists all four results with the certificate behind each and the program
+that checks it.
+
+\begin{table}[t]\centering\small
+\begin{tabular}{@{}llll@{}}\toprule
+Result & Bound & Certificate & Checked by\\\midrule
+\Cref{thm:main-kernel} & $\gamma>0.794282793$ & $W=16$, $5.52\times10^6$ states & Lean~4 kernel\\
+\Cref{thm:main-checker} & $\gamma>0.800198854$ & $W=24$, $6.05\times10^9$ states & C++ verifier\\
+\Cref{thm:main-kary} & $\gamma_3>0.695551819$ & $W=16$, $4.15\times10^8$ states & C++ verifier\\
+\Cref{thm:main-kary} & $\gamma_4>0.625620068$ & $W=14$, $2.60\times10^8$ states & C++ verifier\\\bottomrule
+\end{tabular}
+\caption{The main bounds, the certificate behind each, and the program that checks the
+certificate. In every case the solver that found the certificate is
+untrusted.}\label{tab:trust}
+\end{table}
+
+\paragraph{What has to be trusted.}
+A certified bound rests on two things: that the certificate is valid, and that a valid
+certificate implies the bound.
+
+For \cref{thm:main-kernel}, the Lean~4 kernel checks both, using only the core library and
+Lean's three standard axioms. The one step outside our core-only development is the
+real-number limit $\gamma=\lim_{m\to\infty}\E[L_m]/m$ via Fekete's
+lemma~\cite{ChvatalSankoff1975} (formalized in Mathlib and connected to
+$\gamma\in\mathbb{R}$ in~\cite{Tomar2026}).
+
+For \cref{thm:main-checker,thm:main-kary} the certificates are much larger and are not
+checked in the kernel. Their validity is checked from scratch, in exact $128$-bit integer
+arithmetic, by two standalone C++17 verifiers that share no code with the solvers
+(\cref{sec:checker,sec:kary}). These verifiers are therefore part of the trusted base. That
+a valid certificate implies the bound is proved in this paper
+(\cref{prop:quotient,lem:eager,thm:corner-main,prop:diag-limit} for $k=2$, and
+\cref{prop:kary} for $k=3,4$), and the finite parts of these reductions are also
+formalized in Lean~4 (\cref{sec:lean}). \Cref{sec:discussion} says how AI tools were used
+and why no bound depends on trusting their output.
+
+\subsection*{Related work}
+Upper bounds on $\gamma$ rely on different automata-theoretic or spectral
+methods~\cite{DancikPaterson1995,Lueker2009}; the sharpest current upper bound,
+$\gamma\le0.821963$ by Tomar~\cite{Tomar2026}, is also formalized in Lean~4. For large
+alphabets of size $k$, Kiwi, Loebl, and Matou\v{s}ek~\cite{KiwiLoeblMatousek2005} proved
+$\gamma_k\sqrt{k}\to2$. Finite-state lower-bound machines go back to Deken~\cite{Deken1979},
+Dan\v{c}\'ik~\cite{Dancik1994}, and Baeza-Yates et al.~\cite{BaezaYates1999}, followed by
+the window-pair recurrences of Lueker~\cite{Lueker2009}, Kiwi and Soto~\cite{KiwiSoto2009},
+Heineman et al.~\cite{Heineman2024}, and Rosenfeld~\cite{Rosenfeld2024}. Uncontrolled Markov
+chains on $0/1$ differences of the LCS table were studied by Boutet de
+Monvel~\cite{BoutetDeMonvel2000} for mean-field approximations and by Bukh and
+Cox~\cite{BukhCox2022} for periodic words; the same bit-difference encoding underlies
+bit-parallel LCS algorithms~\cite{Crochemore2001,Hyyro2004}. To our knowledge, a symmetric
+L-shaped dynamic-programming frontier has not previously been used as the state of a
+certified lower-bound automaton.
+
+\subsection*{Organization}
+\Cref{sec:prelim,sec:automaton,sec:certificates,sec:computation,sec:verification,sec:results}
+treat the binary case ($k=2$) in full. \Cref{sec:prelim} collects elementary facts about
+the LCS and proves $\E[D_r]/r\to\gamma/2$. \Cref{sec:automaton} defines the balanced corner
+automaton, works through an example, and proves that its moves and symmetries are sound.
+\Cref{sec:certificates} proves that certificates are sound and complete and justifies eager
+contraction. \Cref{sec:computation} describes the solver, \cref{sec:verification} the
+Lean~4 formalization and the independent C++ verifier, and \cref{sec:results} the binary
+bounds and a comparison with earlier methods. \Cref{sec:kary} extends the construction to
+alphabets of sizes $k=3,4$, and \cref{sec:discussion} closes with open directions and data
+availability. Three arguments that are not needed to follow the main line are deferred
+to appendices: the proof that canonical representatives suffice (\cref{app:quotient}),
+the proof of completeness (\cref{app:complete}), and a sketch of the limit argument used
+in Lean (\cref{app:bridge}). \Cref{app:data} collects certificate parameters,
+implementation statistics, and file digests.
+
+%======================================================================
+\section{Preliminaries}\label{sec:prelim}
+%======================================================================
+
+Words are finite strings over $\bits$; $\varepsilon$ is the empty word, $|u|$ the length of
+$u$, $uv$ concatenation, and $\pre{u}{i}:=u_1\cdots u_{\min(i,|u|)}$ the prefix of at most
+$i$ letters (so $\pre{u}{i}=u$ when $i\ge|u|$, matching Lean's \code{List.take}). For a
+predicate $P$, $\ind{P}\in\bits$ is its indicator.
+
+\begin{lemma}\label{lem:lcs-basic}
+For all words $u,u',v,v'\in\bits^*$ and bits $a,b\in\bits$:
+\begin{enumerate}[label=\textup{(\alph*)}]
+\item $\lcs(u,v)=\lcs(v,u)$ and $\lcs(u,v)\le\min(|u|,|v|)$;
+\item $\lcs(u,v)\le\lcs(ua,v)$, $\lcs(u,v)\le\lcs(au,v)$, and symmetrically in $v$;
+\item $\lcs(uu',vv')\ge\lcs(u,v)+\lcs(u',v')$;
+\item $\lcs(ua,va)=1+\lcs(u,v)$, and $\lcs(ua,vb)=\max\bigl(\lcs(u,vb),\lcs(ua,v)\bigr)$ when
+$a\ne b$;
+\item $\lcs(ua,v)\le\lcs(u,v)+1$, and changing one letter of $u$ (or symmetrically of $v$)
+changes $\lcs(u,v)$ by at most $1$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Parts~(a) and~(b) are immediate from the definition of common subsequences (and $\varepsilon$
+is a common subsequence of length~$0$, so $\lcs(u,v)\ge0$); for~(c), concatenating a longest
+common subsequence of $(u,v)$ with one of $(u',v')$ gives a common subsequence of $(uu',vv')$
+across the two disjoint blocks. For~(d), when $a=b$ the bound ``$\ge$'' follows from~(c), while
+deleting the last letter of any nonempty common subsequence of $ua$ and $va$ leaves a common
+subsequence of $u$ and $v$; when $a\ne b$, fix a common subsequence $z$ of $(ua,vb)$: if an embedding of
+$z$ into $ua$ omits the final $a$ then $z$ is a common subsequence of $(u,vb)$, whereas if it
+uses the final $a$ then $z$ ends in $a\ne b$, so its embedding into $vb$ cannot use the final
+$b$ and $z$ is a common subsequence of $(ua,v)$ (with ``$\ge$'' holding by~(b)). For~(e), dropping the final $a$ if matched in a longest
+common subsequence of $(ua,v)$ loses at most $1$; replacing one letter of $u$ deletes at
+most one match from any common subsequence of the old pair (and vice versa), so $\lcs(u,v)$
+changes by at most $1$ (and symmetrically in $v$ by~(a)).
+\end{proof}
+
+Write $L_{i,j}=\lcs(\pre{X}{i},\pre{Y}{j})$, so $L_m=L_{m,m}$. Because our automaton
+advances either $X$ or $Y$ by one letter at each step, after $r$ steps it has read $r$
+letters in total, but the split $(i,j)$ with $i+j=r$ is random. It therefore lower-bounds
+the \emph{diagonal maximum} (the diagonal LCS of Dan\v{c}\'ik~\cite{Dancik1994} and
+Lueker~\cite{Lueker2009})
+\[
+  D_r=\max_{i+j=r}L_{i,j}\qquad(r\ge0).
+\]
+By \cref{lem:lcs-basic}(a),(b), $D_r$ depends only on $X_1,\dots,X_r,Y_1,\dots,Y_r$ and
+satisfies $D_r\le D_{r+1}$, $D_{2m}\ge L_m$, and $D_r\le r/2$. The next two results show
+that maximizing over the split $i+j=r$ does not raise the asymptotic rate above $\gamma/2$.
+
+\begin{lemma}\label{lem:rect}
+For all $i,j\ge0$, $\E[L_{i,j}]\le\gamma\,(i+j)/2$.
+\end{lemma}
+
+\begin{proof}
+By distributional symmetry and \cref{lem:lcs-basic}(a), $\E[L_{j,i}]=\E[L_{i,j}]$. Splitting
+$\pre{X}{i+j}$ after $i$ bits and $\pre{Y}{i+j}$ after $j$ bits, \cref{lem:lcs-basic}(c)
+gives $\E[L_{i+j}]\ge\E[L_{i,j}]+\E[L_{j,i}]=2\E[L_{i,j}]$. Since
+$\E[L_{i+j}]\le\gamma(i+j)$, the claim follows.
+\end{proof}
+
+\begin{proposition}\label{prop:diag-limit}
+For every $r\ge1$,
+\[
+  \E\bigl[L_{\lfloor r/2\rfloor}\bigr]\;\le\;\E[D_r]\;\le\;\frac{\gamma r}{2}+\sqrt{r\ln(r+1)}+\frac12.
+\]
+Consequently, $\E[D_r]/r\to\gamma/2$ as $r\to\infty$.
+\end{proposition}
+
+\begin{proof}
+The lower bound follows from $D_r\ge D_{2\lfloor r/2\rfloor}\ge L_{\lfloor r/2\rfloor}$. For
+the upper bound, fix a split $i+j=r$. Since $L_{i,j}$ is a function of $r$ independent bits
+that changes by at most $1$ when any single bit is flipped (\cref{lem:lcs-basic}(a),(e)),
+McDiarmid's inequality~\cite{McDiarmid1989} gives
+$\P(L_{i,j}-\E[L_{i,j}]\ge s)\le e^{-2s^2/r}$ for $s>0$. Combining this with
+\cref{lem:rect} and taking a union bound over all $r+1$ splits gives
+\[
+  \P\Bigl(D_r\ge\frac{\gamma r}{2}+s\Bigr)\le(r+1)e^{-2s^2/r}.
+\]
+Setting $s=\sqrt{r\ln(r+1)}$ makes the right-hand side $1/(r+1)$. Since $D_r\le r/2$,
+splitting on the event $\{D_r\ge\gamma r/2+s\}$ gives
+$D_r\le(\frac{\gamma r}{2}+s)+\frac{r}{2}\ind{D_r\ge\gamma r/2+s}$; taking expectations yields
+\[
+  \E[D_r]\le\frac{\gamma r}{2}+s+\frac{r}{2}\cdot\frac{1}{r+1}
+  <\frac{\gamma r}{2}+\sqrt{r\ln(r+1)}+\frac12.
+\]
+Dividing by $r$ and letting $r\to\infty$ gives $\E[D_r]/r\to\gamma/2$.
+\end{proof}
+
+\begin{corollary}\label{cor:diag-gamma}
+If there exist constants $r_0,k_0\in\mathbb{R}$ and $w\ge0$ such that
+$\E[D_{n+2w}]\ge r_0 n-k_0$ for all $n\ge1$, then $\gamma\ge 2r_0$.
+\end{corollary}
+
+\begin{proof}
+Divide by $n+2w$ and let $n\to\infty$ using \cref{prop:diag-limit}.
+\end{proof}
+
+%======================================================================
+\section{The balanced corner automaton}\label{sec:automaton}
+%======================================================================
+
+Consider the dynamic-programming table for the LCS of two prefixes $Ax$ and $By$, where $x$
+and $y$, each of length $w$, are the most recently read letters of $X$ and $Y$. Adjacent
+entries in any row or column of an LCS table differ by $0$ or $1$
+(\cref{lem:lcs-basic}(b),(e)). The automaton does not keep the table. It remembers only the
+\emph{bottom-right L-shaped boundary}, of length $w$ in each direction (\cref{fig:corner}):
+the two windows $x,y\in\bits^w$, together with two binary step vectors $d^v,d^h\in\bits^w$
+that record increments along the right and bottom edges of the rectangle. The table values
+$c_v,c_h$ at the two ends of the L grow with the strings and are \emph{not} part of the
+finite state. They appear only in the soundness analysis. \Cref{tab:notation}
+collects the notation used from here on.
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}lp{0.72\textwidth}@{}}\toprule
+Symbol & Meaning\\\midrule
+$X$, $Y$, $\pre{X}{i}$ & the two random strings, and the prefix $X_1\cdots X_i$\\
+$L_{i,j}$, $L_n$ & $\lcs(\pre{X}{i},\pre{Y}{j})$, and $L_{n,n}$\\
+$D_r$ & the diagonal maximum $\max_{i+j=r}L_{i,j}$\\
+$\gamma$, $\gamma_k$ & the Chv\'atal--Sankoff constant for $2$ letters and for $k$ letters\\
+$w$, $W=2w$ & half-width and width of the corner\\
+$x$, $y$ & windows: the last $w$ letters read from $X$ and from $Y$\\
+$A$, $B$ & the prefixes read before the windows\\
+$d^v$, $d^h$ & arms: the $0/1$ increments along the right and bottom edges\\
+$s_v$, $s_h$ & arm heights: the number of $1$-bits in $d^v$ and in $d^h$\\
+$c_v$, $c_h$ & leg bases: the table values where the arms begin (not stored)\\
+$\rho$, $\kappa$ & row update and carry (\cref{def:rowstep})\\
+$\delta_\alpha(s,b)$, $r_\alpha$ & successor and reward of the move
+  $\alpha\in\{\mv{down},\mv{right}\}$ on fresh bit $b$ (\cref{def:moves})\\
+$\ell(d)$ & number of leading $1$-bits of an arm $d$\\
+$\operatorname{canon}(s)$ & canonical representative of a state (\cref{sec:symmetries})\\
+$u$, $S$, $R$, $K$ & potential, scale, rate, and potential bound of a certificate, which
+  proves $\gamma\ge 2R/S$ (\cref{def:cert})\\
+$\mathcal{B}_w$, $U$ & balanced states, and the potential of a contracted certificate
+  (\cref{sec:eager})\\
+$\lambda_b$, $\mathcal{L}_\alpha(s,b)$ & length of the forced chain on branch $b$, and its
+  $2^{\lambda_b}$ balanced leaves\\\bottomrule
+\end{tabular}
+\caption{Main notation.}\label{tab:notation}
+\end{table}
+
+Fix a half-width $w\ge1$; the total frontier width is $W=2w$.
+
+\begin{definition}\label{def:state}
+A \emph{corner state} is a quadruple $(x,y,d^v,d^h)$ with windows $x,y\in\bits^w$ and
+\emph{arms} $d^v,d^h\in\bits^w$. Write their prefix sums as
+$V_i=\sum_{r=1}^i d^v_r$ and $H_j=\sum_{r=1}^j d^h_r$ for $0\le i,j\le w$, and their total
+heights as $s_v=V_w$ and $s_h=H_w$.
+
+For consumed prefixes $A,B\in\bits^*$ and nonnegative integers $c_v,c_h$ (the \emph{leg
+bases}), the corner $(x,y,d^v,d^h)$ is \emph{valid for $(c_v,c_h;A,B)$} if
+\begin{align}
+  c_v+s_v &= c_h+s_h, \label{eq:compat}\\
+  c_v+V_i &\le \lcs(A\,\pre{x}{i},\;B\,y) &&\qquad(0\le i\le w),\label{eq:valid-v}\\
+  c_h+H_j &\le \lcs(A\,x,\;B\,\pre{y}{j}) &&\qquad(0\le j\le w).\label{eq:valid-h}
+\end{align}
+\end{definition}
+
+Equation~\eqref{eq:compat} says that the two staircases meet at the same value at the
+bottom-right corner $(|Ax|,|By|)$, and~\eqref{eq:valid-v} and~\eqref{eq:valid-h} say that
+both staircases lie at or below the true LCS table. Since $s_v,s_h\ge0$, each of $c_v$ and
+$c_h$ is at most $c_v+s_v=c_h+s_h\le\lcs(Ax,By)$, and adding the two bounds gives
+\begin{equation}\label{eq:base-bound}
+  (x,y,d^v,d^h)\text{ valid for }(c_v,c_h;A,B)\quad\Longrightarrow\quad
+  c_v+c_h\le 2\lcs(Ax,By).
+\end{equation}
+The definition is also symmetric under swapping the two strings: $(x,y,d^v,d^h)$ is valid
+for $(c_v,c_h;A,B)$ if and only if $(y,x,d^h,d^v)$ is valid for $(c_h,c_v;B,A)$. We refer
+to this as \emph{swap symmetry}.
+
+\subsection{The uncapped row update and moves}
+
+A \mv{down} move reads one fresh bit $b$ from $X$, so the rectangle of \cref{fig:corner}
+grows downward by one row. The oldest window letter $x_1$ passes into $A$, its increment
+$d^v_1$ is added to $c_v$, and $b$ enters at the bottom of the window $x$. One pass of the
+standard LCS recurrence along the bottom edge then computes the new horizontal staircase
+$d^h$ and tells us whether the bottom-right corner rose by $0$ or by $1$. This $0/1$
+\emph{carry} becomes the new last increment of $d^v$. A \mv{right} move is the mirror image,
+reading a bit from $Y$.
+
+\begin{definition}\label{def:rowstep}
+Given a fresh bit $b\in\bits$, a window $t=t_1\cdots t_w\in\bits^w$, and an arm
+$d=d_1\cdots d_w\in\bits^w$, define integers $T_j$ and $N_j$ for $0\le j\le w$ by
+$T_0=N_0=0$ and, for $j=1,\dots,w$,
+\begin{align*}
+  T_j &= T_{j-1}+d_j,\\
+  N_j &= \max\bigl(N_{j-1},\;T_j,\;T_{j-1}+\ind{b=t_j}\bigr),\\
+  g_j &= N_j-N_{j-1}\in\bits.
+\end{align*}
+We define the updated arm $\rho(b,t,d):=g_1\cdots g_w\in\bits^w$ and the \emph{carry}
+$\kappa(b,t,d):=N_w-T_w\in\bits$.
+\end{definition}
+
+The three terms inside $\max(N_{j-1},T_j,T_{j-1}+\ind{b=t_j})$ are the three standard LCS
+transitions along a row: skip $t_j$, skip $b$, or match $b$ with $t_j$ across the diagonal.
+An induction on $j$ shows that $0\le N_j-T_j\le 1$ and $N_j-N_{j-1}\in\bits$ at every cell:
+if $0\le N_{j-1}-T_{j-1}\le 1$, then
+$T_j\le N_j\le\max(T_{j-1}+1,T_j,T_{j-1}+1)\le T_j+1$ and
+$N_{j-1}\le N_j\le\max(N_{j-1},N_{j-1}+1,N_{j-1}+1)=N_{j-1}+1$. Hence
+$\rho(b,t,d)\in\bits^w$, $\kappa(b,t,d)\in\bits$, and
+$\sum_{j=1}^w \rho(b,t,d)_j = \sum_{j=1}^w d_j + \kappa(b,t,d)$. This same uncapped
+recurrence appears verbatim in our Lean~4 formalization, in the Rust solver, and in the
+independent C++ verifier.
+
+\begin{definition}\label{def:moves}
+Let $s=(x,y,d^v,d^h)$ be a corner state, with $x=x_1x'$, $y=y_1y'$, $d^v=d^v_1(d^v)'$, and
+$d^h=d^h_1(d^h)'$.
+\begin{itemize}[leftmargin=2em]
+\item \mv{down}: reward $d^v_1$; upon reading a fresh bit $b\in\bits$ for $X$, the successor
+is
+\[
+  \delta_{\mv{down}}(s,b)
+  =\bigl(x'b,\;y,\;(d^v)'\,\kappa(b,y,d^h),\;\rho(b,y,d^h)\bigr).
+\]
+\item \mv{right}: reward $d^h_1$; upon reading a fresh bit $b\in\bits$ for $Y$, the
+successor is
+\[
+  \delta_{\mv{right}}(s,b)
+  =\bigl(x,\;y'b,\;\rho(b,x,d^v),\;(d^h)'\,\kappa(b,x,d^v)\bigr).
+\]
+\end{itemize}
+A \emph{start state} is $(x,y,0^w,0^w)$ for any $x,y\in\bits^w$.
+\end{definition}
+
+Each move changes the height gap $s_h-s_v$ in a simple way. On \mv{down}, both arms gain
+$\kappa(b,y,d^h)$ and $d^v$ loses $d^v_1$, so $(s_h'-s_v')=(s_h-s_v)+d^v_1$; on
+\mv{right}, $(s_h'-s_v')=(s_h-s_v)-d^h_1$. This observation is the basis of the contraction
+in \cref{sec:eager}.
+
+\begin{example}\label{ex:corner}
+Take $w=3$ and the state $(x,y,d^v,d^h)=(101,011,100,010)$, which is valid with equality for
+$(2,2;01,10)$ (\cref{fig:corner}). A \mv{down} move banks reward $d^v_1=1$ into $c_v$
+($c_v'=3$, $c_h'=2$), shifts $x_1=1$ into $A$ ($A'=011$), and updates $d^h=010$ along
+$y=011$:
+\begin{itemize}[leftmargin=2em]
+\item If $b=0$: $\rho(0,011,010)=100$ with carry $\kappa=0$. The successor is
+$(010,011,000,100)$; its claimed vertical values $(3,3,3,3)$ and horizontal values
+$(2,3,3,3)$ equal the true LCS entries.
+\item If $b=1$: $\rho(1,011,010)=011$ with carry $\kappa=1$. The successor is
+$(011,011,001,011)$; its claimed vertical values $(3,3,3,4)$ and horizontal values
+$(2,2,3,4)$ are again exact.
+\end{itemize}
+The starting state is height-balanced ($s_v=s_h=1$), and both \mv{down} children have
+$s_h'-s_v'=1=d^v_1$, as the gap formula above predicts.
+\end{example}
+
+\subsection{Soundness of the moves}
+
+\begin{lemma}\label{lem:row-valid}
+In \cref{def:rowstep}, let $U,V\in\bits^*$ and $c\ge0$ satisfy
+$c+T_j\le\lcs(U,V\,\pre{t}{j})$ for all $0\le j\le w$. Then
+$c+N_j\le\lcs(Ub,V\,\pre{t}{j})$ for all $0\le j\le w$.
+\end{lemma}
+
+\begin{proof}
+We induct on $j$. For $j=0$, $c+N_0=c+T_0\le\lcs(U,V)\le\lcs(Ub,V)$ by
+\cref{lem:lcs-basic}(b). For $j\ge1$, write $V_j=V\,\pre{t}{j}$ and check each of the three
+terms inside $N_j=\max(N_{j-1},T_j,T_{j-1}+\ind{b=t_j})$:
+\begin{itemize}[leftmargin=2em]
+\item $c+N_{j-1}\le\lcs(Ub,V_{j-1})\le\lcs(Ub,V_j)$ by induction and \cref{lem:lcs-basic}(b);
+\item $c+T_j\le\lcs(U,V_j)\le\lcs(Ub,V_j)$ by hypothesis and \cref{lem:lcs-basic}(b);
+\item if $b=t_j$, then $c+T_{j-1}+1\le\lcs(U,V_{j-1})+1=\lcs(Ub,V_{j-1}b)=\lcs(Ub,V_j)$ by
+\cref{lem:lcs-basic}(d), whereas if $b\ne t_j$ the third term is $c+T_{j-1}\le c+T_j$. \qedhere
+\end{itemize}
+\end{proof}
+
+\begin{theorem}[Move soundness]\label{thm:move-sound}
+Suppose $s=(x,y,d^v,d^h)$ is valid for $(c_v,c_h;A,B)$. Then for every $b\in\bits$:
+\begin{enumerate}[label=\textup{(\alph*)}]
+\item $\delta_{\mv{down}}(s,b)$ is valid for $(c_v+d^v_1,\;c_h;\;Ax_1,\;B)$;
+\item $\delta_{\mv{right}}(s,b)$ is valid for $(c_v,\;c_h+d^h_1;\;A,\;By_1)$.
+\end{enumerate}
+Every start state $(x,y,0^w,0^w)$ is valid for $(0,0;\varepsilon,\varepsilon)$.
+\end{theorem}
+
+\begin{proof}
+For~(a), put $c_v'=c_v+d^v_1$, $\tilde{x}=x'b$, $\tilde{d}^v=(d^v)'\,\kappa(b,y,d^h)$, and
+$\tilde{d}^h=\rho(b,y,d^h)$, and note that $(Ax_1)\tilde{x}=(Ax)b$. We check the three
+conditions of \cref{def:state}:
+\begin{itemize}[leftmargin=2em]
+\item \emph{Corner compatibility~\eqref{eq:compat}:} Since
+$\tilde{s}_h=s_h+\kappa(b,y,d^h)$ and $\tilde{s}_v=s_v-d^v_1+\kappa(b,y,d^h)$, we have
+$c_v'+\tilde{s}_v=c_v+s_v+\kappa(b,y,d^h)=c_h+s_h+\kappa(b,y,d^h)=c_h+\tilde{s}_h$.
+\item \emph{Horizontal leg~\eqref{eq:valid-h}:} Apply \cref{lem:row-valid} with $U=Ax$,
+$V=B$, $c=c_h$, $t=y$, and $d=d^h$.
+\item \emph{Vertical leg~\eqref{eq:valid-v}:} For $0\le i<w$, the first $i$ steps of
+$\tilde{d}^v$ are simply steps $2,\dots,i+1$ of the old vertical arm, so
+$(Ax_1)\pre{\tilde{x}}{i}=A\,\pre{x}{i+1}$ and
+$c_v'+\tilde{V}_i=c_v+V_{i+1}\le\lcs(A\,\pre{x}{i+1},By)$. At the corner $i=w$,
+$c_v'+\tilde{V}_w=c_h+\tilde{H}_w\le\lcs((Ax)b,By)$ by the horizontal bound at $j=w$.
+\end{itemize}
+Part~(b) follows from~(a) by swap symmetry, and start states are valid since $\lcs\ge0$.
+\end{proof}
+
+\subsection{Exact symmetries and dead-letter erasure}\label{sec:symmetries}
+
+Two kinds of redundancy let us shrink the state space without affecting any transition.
+The first is symmetry. Swapping $X$ and $Y$, or flipping all bits ($0\leftrightarrow 1$),
+does not change which letters match, and these two operations generate a Klein four-group.
+The second is that some window letters stop mattering. When an arm begins with a run of
+$1$-bits, the staircase is already climbing as fast as any LCS row can climb, by $1$ per
+cell. Matching a fresh bit there cannot push the row any higher, and the leading $1$-bits
+stay $1$-bits until they slide off the front of the window. The window letters behind
+leading $1$-bits on \emph{either} arm are therefore permanently \emph{dead}; the remaining
+positions we call \emph{live}.
+
+Formally, write $\bar{t}$ for the bitwise complement of $t\in\bits^w$, let
+$\ell(d)=\max\{r\ge0:d_1=\dots=d_r=1\}$ be the number of leading $1$-bits of $d$, and let
+$\operatorname{zeroLead}_1(t,d)$ be obtained from $t$ by setting $t_1=\dots=t_{\ell(d)}:=0$.
+
+\begin{proposition}\label{prop:sym}
+For all $b\in\bits$ and $t,d\in\bits^w$:
+\begin{enumerate}[label=\textup{(\alph*)}]
+\item \emph{Bit complement:} $\rho(\bar{b},\bar{t},d)=\rho(b,t,d)$ and
+$\kappa(\bar{b},\bar{t},d)=\kappa(b,t,d)$.
+\item \emph{Leading-ones erasure:}
+\begin{align*}
+  \rho\bigl(b,\operatorname{zeroLead}_1(t,d),d\bigr)&=\rho(b,t,d),\\
+  \kappa\bigl(b,\operatorname{zeroLead}_1(t,d),d\bigr)&=\kappa(b,t,d).
+\end{align*}
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Part~(a) is immediate since $[\bar{b}=\bar{t}_j]=[b=t_j]$. For~(b), induct on
+$j\le\ell(d)$: whenever $N_{j-1}=T_{j-1}$ and $d_j=1$, we have $T_j=T_{j-1}+1$ and
+$N_j=\max(T_{j-1},T_{j-1}+1,T_{j-1}+\ind{b=t_j})=T_{j-1}+1=T_j$, regardless of $t_j$. Thus
+$t_1,\dots,t_{\ell(d)}$ never affect $\rho$ or $\kappa$.
+\end{proof}
+
+We use \cref{prop:sym} and swap symmetry to pick one representative from each class of
+equivalent states. Apply two-sided leading-ones erasure
+\[
+  (x,y,d^v,d^h)\;\longmapsto\;\bigl(\operatorname{zeroLead}_1(x,d^v),\;\operatorname{zeroLead}_1(y,d^h),\;d^v,\;d^h\bigr)
+\]
+to each of the four Klein four-group images
+\[
+  \bigl\{(x,y,d^v,d^h),\;(\bar{x},\bar{y},d^v,d^h),\;(y,x,d^h,d^v),\;(\bar{y},\bar{x},d^h,d^v)\bigr\}
+\]
+and take the lexicographically smallest result as the canonical representative
+$\operatorname{canon}(s)$. (Dead letters are erased \emph{after} forming each Klein-4 image,
+so that bit complement cannot turn an erased $0$ back into a $1$.) In \cref{ex:corner}, for
+instance, $d^v=100$ has $\ell(d^v)=1$, so $x_1$ is already dead and is zeroed when the state
+is stored.
+
+Our Lean checkers and C++ verifiers store only canonical representatives, so we need to
+know that the transitions are compatible with $\operatorname{canon}$. Write
+$s\sim\tilde{s}$ when $\tilde{s}$ is obtained from one of the four Klein-4 images of $s$ by
+altering only dead window positions ($i\le\ell(d^v)$ and $j\le\ell(d^h)$). Erased positions
+never matter again on later steps, for two reasons: $\rho$ never shortens a leading run of
+$1$-bits, and shifting an arm left by one cell drops at most its first $1$-bit, which is
+the very cell whose window letter slides off the front.
+
+\begin{proposition}[Canonical quotient equivariance]\label{prop:quotient}
+For every half-width $w\ge1$:
+\begin{enumerate}[label=\textup{(\alph*)}]
+\item The relation $\sim$ is an equivalence relation on $\bits^{4w}$ satisfying
+$s\sim\tilde{s}\iff\operatorname{canon}(s)=\operatorname{canon}(\tilde{s})$, and in
+particular $s\sim\operatorname{canon}(s)$ for every $s\in\bits^{4w}$.
+\item For all $b,\kappa\in\bits$ and $t,d=d_1d'\in\bits^w$, we have
+$\ell\bigl(\rho(b,t,d)\bigr)\ge\ell(d)$ and $\ell(d'\kappa)\ge\ell(d)-1$. Consequently,
+whenever $s\sim\tilde{s}$, the corresponding Klein-4 move bijection
+$\alpha\leftrightarrow\tilde{\alpha}$ (swapping \mv{down} and \mv{right} if the arms were
+swapped) and bit bijection $b\leftrightarrow\tilde{b}$ (complementing $b$ if bits were
+complemented) satisfy $r_\alpha(s)=r_{\tilde{\alpha}}(\tilde{s})$ and
+$\delta_\alpha(s,b)\sim\delta_{\tilde{\alpha}}(\tilde{s},\tilde{b})$ for each $b\in\bits$.
+\end{enumerate}
+In particular, any potential $u_{\mathrm{canon}}$ verified on a canonical set
+$\mathcal{M}_{\mathrm{canon}}$ containing all canonical start states extends via
+$u(s):=u_{\mathrm{canon}}(\operatorname{canon}(s))$ to a valid raw certificate on
+$\mathcal{M}:=\{s:\operatorname{canon}(s)\in\mathcal{M}_{\mathrm{canon}}\}$ with the same
+parameters $(S,R,K)$.
+\end{proposition}
+
+The proof is a direct check of these claims and is given in \cref{app:quotient}.
+
+%======================================================================
+\section{Certificates, soundness, completeness, and contraction}\label{sec:certificates}
+%======================================================================
+
+A certificate is a finite table of integers, and this section explains why such a table
+proves an asymptotic lower bound on $\gamma$. The table assigns to each state $s$ of the
+automaton a potential $u(s)\in\{0,\dots,K\}$, to be read as the value $u(s)/S$ for a fixed
+integer scale $S$. Suppose that at every state $s$, some move
+$\alpha\in\{\mv{down},\mv{right}\}$ with successors $s_0=\delta_\alpha(s,0)$ and
+$s_1=\delta_\alpha(s,1)$ gains at least $R/S$: its immediate reward $r_\alpha/2$ plus the
+expected next potential $\frac12(u(s_0)+u(s_1))/S$ is at least $u(s)/S+R/S$. Clearing the
+denominator $2S$ turns this into a single integer inequality per state:
+\[
+  2\bigl(u(s)+R\bigr)\;\le\;S\,r_\alpha + u\bigl(\delta_\alpha(s,0)\bigr) + u\bigl(\delta_\alpha(s,1)\bigr).
+\]
+When we follow the chosen moves for $n$ random steps, the intermediate potentials
+telescope, and what remains is an average reward of at least $R/S$ per step, up to a total
+error of at most $K/S$.
+
+\begin{definition}\label{def:cert}
+A \emph{corner certificate} of half-width $w$ consists of integers $S>0$, $R\ge0$, $K\ge0$,
+a set $\mathcal{M}\subseteq\bits^{4w}$ of corner states, and a potential
+$u:\mathcal{M}\to\{0,\dots,K\}$ such that:
+\begin{enumerate}[label=\textup{(\arabic*)}]
+\item $(x,y,0^w,0^w)\in\mathcal{M}$ for all $x,y\in\bits^w$;
+\item for every $s=(x,y,d^v,d^h)\in\mathcal{M}$, at least one move
+$\alpha\in\{\mv{down},\mv{right}\}$ (with reward $r_\alpha=d^v_1$ if $\alpha=\mv{down}$ and
+$r_\alpha=d^h_1$ if $\alpha=\mv{right}$) satisfies $\delta_\alpha(s,0),\delta_\alpha(s,1)\in\mathcal{M}$ and
+\begin{equation}\label{eq:cert-step}
+  2\bigl(u(s)+R\bigr)\;\le\;S\,r_\alpha + u\bigl(\delta_\alpha(s,0)\bigr) + u\bigl(\delta_\alpha(s,1)\bigr).
+\end{equation}
+\end{enumerate}
+\end{definition}
+
+Because every move has weight $1$, no side condition such as $u+R\le K$ is needed; the
+uniform bound $0\le u(s)\le K$ is enough.
+
+\subsection{Soundness}
+
+\begin{theorem}\label{thm:corner-main}
+Given a corner certificate $(S,R,K,\mathcal{M},u)$ of half-width $w$, for all $n\ge0$ and
+$m\ge n+w$,
+\begin{equation}\label{eq:main-sum}
+  4^m\,R\,n\;\le\;S\sum_{X,Y\in\bits^m}\max_{i+j=n+2w}\lcs(\pre{X}{i},\pre{Y}{j})\;+\;4^m K.
+\end{equation}
+In particular, taking $m=n+2w$ gives $\E[D_{n+2w}]\ge(R/S)\,n-K/S$ for all $n\ge0$, and
+hence $\gamma\ge 2R/S$.
+\end{theorem}
+
+\begin{proof}
+For $n\ge0$, fixed prefixes $A,B\in\bits^*$, and windows $x,y\in\bits^w$, let
+\[
+  \bar{F}_n(A,B,x,y)
+  :=\E\Bigl[\max_{i+j=n}\lcs\bigl(Ax\,\pre{X}{i},\;By\,\pre{Y}{j}\bigr)\Bigr],
+\]
+where $X,Y$ are independent sequences of i.i.d.\ uniform bits (so $\bar{F}_n$ depends only
+on the first $n$ bits of each sequence and is a finite average over $\bits^n\times\bits^n$).
+We prove by induction on $n\ge0$ that for all $A,B\in\bits^*$, all $c_v,c_h\ge0$, and every
+state $s=(x,y,d^v,d^h)\in\mathcal{M}$ valid for $(c_v,c_h;A,B)$,
+\begin{equation}\label{eq:ind-claim}
+  S\,\frac{c_v+c_h}{2}+R\,n+u(s)\;\le\;S\,\bar{F}_n(A,B,x,y)+K.
+\end{equation}
+(The Lean~4 proof in \code{Sound.lean} runs the same induction with denominators cleared,
+multiplying through by $2^{p+q+1}$ on finite suffixes of lengths $p,q\ge n$.)
+
+\emph{Base case ($n=0$).} Since $\pre{X}{0}=\pre{Y}{0}=\varepsilon$, we have
+$\bar{F}_0(A,B,x,y)=\lcs(Ax,By)\ge(c_v+c_h)/2$ by~\eqref{eq:base-bound}, and $u(s)\le K$.
+
+\emph{Inductive step ($n\to n+1$).} Pick a move $\alpha$ witnessing \cref{def:cert}(2) at
+$s$; by swap symmetry we may assume $\alpha=\mv{down}$ (reward $d^v_1$). Write $X=bX'$ where
+the first bit $b=X_1\in\bits$ is uniform and independent of $(X',Y)$. Restricting the
+maximum in $\bar{F}_{n+1}(A,B,x,y)$ to splits $(i+1)+j=n+1$ that consume at least $b$, and
+noting that $(Ax)\pre{(bX')}{i+1}=(Ax_1)(x'b)\pre{X'}{i}$, conditioning on $b\in\bits$ gives
+\[
+  \bar{F}_{n+1}(A,B,x,y)
+  \;\ge\;\frac12\Bigl(\bar{F}_n(Ax_1,B,x'0,y)+\bar{F}_n(Ax_1,B,x'1,y)\Bigr).
+\]
+By \cref{thm:move-sound}(a), each child $s_b:=\delta_{\mv{down}}(s,b)\in\mathcal{M}$ is valid
+for $(c_v+d^v_1,c_h;Ax_1,B)$. Averaging~\eqref{eq:ind-claim} at $s_0$ and $s_1$ and applying
+\eqref{eq:cert-step} yields
+\begin{align*}
+  S\,\bar{F}_{n+1}(A,B,x,y)+K
+  &\;\ge\;S\,\frac{c_v+c_h}{2}+R\,n+\frac{S\,d^v_1+u(s_0)+u(s_1)}{2}\\
+  &\;\ge\;S\,\frac{c_v+c_h}{2}+R(n+1)+u(s).
+\end{align*}
+
+\emph{Averaging over start states.} Let $m\ge n+w$ and draw $(U,V)$ uniformly from
+$\bits^m\times\bits^m$, decomposed into independent uniform blocks $U=xU'U''$ and $V=yV'V''$
+with $|x|=|y|=w$, $|U'|=|V'|=n$, and $|U''|=|V''|=m-n-w\ge0$. Every start state
+$s_{x,y}=(x,y,0^w,0^w)$ lies in $\mathcal{M}$, is valid for $(0,0;\varepsilon,\varepsilon)$,
+and obeys $u(s_{x,y})\ge0$, so~\eqref{eq:ind-claim} gives
+$Rn\le S\,\bar{F}_n(\varepsilon,\varepsilon,x,y)+K$ for each $(x,y)\in\bits^w\times\bits^w$.
+Since every split $i+j=n$ satisfies $i,j\le n$, we have $x\,\pre{U'}{i}=\pre{U}{w+i}$ and
+$y\,\pre{V'}{j}=\pre{V}{w+j}$ with $(w+i)+(w+j)=n+2w$, so
+\[
+  \max_{i+j=n}\lcs\bigl(x\,\pre{U'}{i},\;y\,\pre{V'}{j}\bigr)
+  \;\le\;\max_{i'+j'=n+2w}\lcs(\pre{U}{i'},\pre{V}{j'}).
+\]
+Taking expectations over $(U,V)$ and multiplying by $4^m$ gives~\eqref{eq:main-sum}. Setting
+$m=n+2w$ (so every $i',j'\le m$) gives $\E[D_{n+2w}]\ge(R/S)\,n-K/S$, and
+\cref{cor:diag-gamma} yields $\gamma\ge 2R/S$.
+\end{proof}
+
+\subsection{Completeness}
+
+Restricting the automaton to a corner of finite width $2w$ costs nothing in the limit: as
+$w$ grows, the bounds proved by corner certificates approach the true constant $\gamma$.
+
+\begin{theorem}[Completeness]\label{thm:complete}
+For every $w\ge1$ and every $\varepsilon>0$, there exists a corner certificate of half-width
+$w$ with $2R/S\ge\E[L_w]/w-\varepsilon$. Consequently,
+\[
+  \sup\Bigl\{\frac{2R}{S} : (S,R,K,\mathcal{M},u)\text{ is a corner certificate of some half-width }w\ge1\Bigr\}=\gamma.
+\]
+\end{theorem}
+
+\paragraph{Idea of the proof.}
+A schedule that alternates $w$ \mv{down} moves with $w$ \mv{right} moves computes, on every
+$2w$-step cycle, the LCS of two fresh $w$-bit blocks; because each match is banked along both
+legs, its half-step rewards $r_\alpha(s)/2$ sum to at least $\E[L_w]$ per $2w$ steps in
+expectation from any starting state (up to a one-time boundary loss of at most $w$). This
+schedule is not yet a certificate, because its moves depend on a step clock modulo $2w$ rather
+than on the corner state alone. To remove the clock without appealing to external ergodic
+theory, fix a discount factor $\beta\in(0,1)$ close to~$1$ and let
+$V_\beta:\mathcal{S}_w\to[0,\infty)$ be the fixed point of discounted value iteration started
+from~$0$ on $\mathcal{S}_w=\bits^{4w}$, which \cref{app:complete} shows satisfies
+\begin{equation}\label{eq:bellman-disc}
+  V_\beta(s)
+  =\max_{\alpha\in\{\mv{down},\mv{right}\}}
+    \Bigl(\frac{r_\alpha(s)}{2}+\frac{\beta}{2}\bigl(V_\beta(\delta_\alpha(s,0))+V_\beta(\delta_\alpha(s,1))\bigr)\Bigr).
+\end{equation}
+Writing $m_\beta:=\min_{z\in\mathcal{S}_w}V_\beta(z)$, $g_\beta:=(1-\beta)m_\beta$, and
+$h_\beta(s):=V_\beta(s)-m_\beta\ge0$, replacing $\beta V_\beta(s_b)$ in~\eqref{eq:bellman-disc}
+by $V_\beta(s_b)-(1-\beta)V_\beta(s_b)\le V_\beta(s_b)-g_\beta$ turns~\eqref{eq:bellman-disc}
+directly into the undiscounted certificate inequality
+$h_\beta(s)+g_\beta\le\frac12 r_\alpha(s)+\frac12(h_\beta(s_0)+h_\beta(s_1))$ at a maximizing
+move $\alpha(s)$. Comparing $V_\beta$ at a minimizing state against $M$ cycles of the
+alternating schedule shows that $g_\beta$ approaches $\E[L_w]/(2w)$ as $M\to\infty$ with
+$\beta\uparrow 1$ chosen so that $\beta^{2Mw}\to 1$, and rounding $S h_\beta$ and $S g_\beta$
+to integers produces the certificate (\cref{app:complete}).
+
+\subsection{Eager contraction}\label{sec:eager}
+
+Call a state \emph{balanced} if its two arms have the same height ($s_v=s_h$), and write
+$\mathcal{B}_w\subseteq\bits^{4w}$ for the set of balanced states. Every start state
+$(x,y,0^w,0^w)$ is balanced. A move from $s\in\mathcal{B}_w$ with reward $0$ adds the same
+carry $\kappa$ to both arms, which therefore stay balanced. A move with reward $1$ leaves
+the opposite arm taller by $1$. That arm then contains at least one $1$-bit, so advancing
+it repeatedly must eventually pop a $1$-bit off its front, and this restores balance within
+at most $w$ steps.
+
+Concretely, for a \mv{down} move from $s\in\mathcal{B}_w$ on fresh bit $b\in\bits$ (a
+\mv{right} move is the mirror image):
+\begin{itemize}[leftmargin=2em]
+\item If $d^v_1=0$, then $s_h'-s_v'=0$, so the child $s^{(b)}$ is already balanced (forced
+chain length $\lambda_b:=0$, single leaf $\{s^{(b)}\}$).
+\item If $d^v_1=1$, then $s_h'-s_v'=1$ (so $s_h'\ge1$). Letting
+$\lambda_b:=\ctz(d^{h,(b)})+1\in\{1,\dots,w\}$ be the $1$-based position of the first $1$-bit of
+$d^{h,(b)}$, we immediately force $\lambda_b$ consecutive \mv{right} moves: the first $\lambda_b-1$ steps
+pop $0$-bits (reward $0$, keeping $s_h-s_v=1$) and step $\lambda_b$ pops the $1$-bit (reward $1$,
+restoring $s_h=s_v$). Branching over the $2^{\lambda_b}$ fresh bit sequences yields a multiset
+$\mathcal{L}_{\mv{down}}(s,b)$ of $2^{\lambda_b}$ balanced leaves in $\mathcal{B}_w$.
+\end{itemize}
+
+A macro-move $\alpha\in\{\mv{down},\mv{right}\}$ from $s\in\mathcal{B}_w$ with initial reward
+$r_\alpha\in\bits$ and branch lengths $\lambda_0,\lambda_1\in\{0,\dots,w\}$ takes $1+\frac{\lambda_0+\lambda_1}{2}$
+elementary steps in expectation and earns $2r_\alpha$ in $(c_v+c_h)$-units ($r_\alpha$ on the
+initial move plus $r_\alpha$ at the end of the forced chain), i.e.\ $r_\alpha S$ after the
+$\tfrac12$ scaling. Its contracted Bellman inequality is therefore
+\begin{equation}\label{eq:eager-prob}
+  U(s)+\Bigl(1+\frac{\lambda_0+\lambda_1}{2}\Bigr)R
+  \;\le\;r_\alpha S
+    +\frac12\cdot\frac{1}{2^{\lambda_0}}\!\sum_{\ell\in\mathcal{L}_\alpha(s,0)}\!U(\ell)
+    +\frac12\cdot\frac{1}{2^{\lambda_1}}\!\sum_{\ell\in\mathcal{L}_\alpha(s,1)}\!U(\ell),
+\end{equation}
+or, after multiplying by $2^{w+1}$ to clear every denominator,
+\begin{equation}\label{eq:eager-ineq}
+\begin{split}
+  2^{w+1}U(s)+(2+\lambda_0+\lambda_1)\,2^w R
+  \;\le\;{}&2^{w+1}r_\alpha S\\
+    &+2^{w-\lambda_0}\!\sum_{\ell\in\mathcal{L}_\alpha(s,0)}\!U(\ell)
+    +2^{w-\lambda_1}\!\sum_{\ell\in\mathcal{L}_\alpha(s,1)}\!U(\ell).
+\end{split}
+\end{equation}
+
+\begin{lemma}[Eager contraction soundness]\label{lem:eager}
+Let $\mathcal{M}_{\mathrm{bal}}\subseteq\mathcal{B}_w$ contain all start states
+$(x,y,0^w,0^w)$, and suppose $U:\mathcal{M}_{\mathrm{bal}}\to\mathbb{Z}$ and integers
+$S>0$, $R\ge0$ satisfy: every $s\in\mathcal{M}_{\mathrm{bal}}$ has a macro-move
+$\alpha\in\{\mv{down},\mv{right}\}$ whose leaves
+$\mathcal{L}_\alpha(s,0)\cup\mathcal{L}_\alpha(s,1)$ all lie in $\mathcal{M}_{\mathrm{bal}}$
+and satisfy~\eqref{eq:eager-ineq}. Then there exists a full single-step corner certificate
+$(\tilde{S},\tilde{R},\tilde{K},\tilde{\mathcal{M}},\tilde{u})$ of half-width $w$ with
+$\tilde{S}=2^w S$ and $\tilde{R}=2^w R$; in particular, $\gamma\ge 2R/S$.
+\end{lemma}
+
+\begin{proof}
+Let $\tilde{\mathcal{M}}$ be $\mathcal{M}_{\mathrm{bal}}$ together with all intermediate
+unbalanced states $z$ visited along the chosen forced chains; each such $z$ has $|s_h-s_v|=1$,
+a unique forced move direction, and a deterministic remaining chain length
+$r(z)\in\{1,\dots,w\}$ to its $2^{r(z)}$ balanced leaves
+$\mathcal{L}(z)\subseteq\mathcal{M}_{\mathrm{bal}}$. Set $\tilde{S}=2^w S$ and
+$\tilde{R}=2^w R$. Put $\hat{u}(s):=2^w U(s)$ on $\mathcal{M}_{\mathrm{bal}}$, and give each
+intermediate state $z$ the value at which its forced chain breaks even: the expected value
+of its leaves, plus the reward $1$ collected at the end of the chain, minus $r(z)$ steps of
+drift $\tilde{R}$:
+\[
+  \hat{u}(z):=2^{w-r(z)}\!\sum_{\ell\in\mathcal{L}(z)}U(\ell)+2^{w-1}S-r(z)\,2^w R.
+\]
+By construction,~\eqref{eq:cert-step} holds \emph{with equality} at every intermediate state
+$z$: when $r(z)=1$ (forced reward $1$, balanced children $\ell_0,\ell_1$),
+$2(\hat{u}(z)+\tilde{R})=\tilde{S}+\hat{u}(\ell_0)+\hat{u}(\ell_1)$; when $r(z)\ge2$ (forced
+reward $0$, intermediate children $z_0,z_1$ with $r(z_b)=r(z)-1$),
+$2(\hat{u}(z)+\tilde{R})=\hat{u}(z_0)+\hat{u}(z_1)$. At a balanced state
+$s\in\mathcal{M}_{\mathrm{bal}}$, if $r_\alpha=0$ then $\lambda_0=\lambda_1=0$ and~\eqref{eq:eager-ineq}
+is directly $2(\hat{u}(s)+\tilde{R})\le\hat{u}(s^{(0)})+\hat{u}(s^{(1)})$; if $r_\alpha=1$,
+each child $s^{(b)}$ is intermediate with $r(s^{(b)})=\lambda_b$, so substituting $\hat{u}(s^{(b)})$
+turns $\tilde{S}+\hat{u}(s^{(0)})+\hat{u}(s^{(1)})\ge 2(\hat{u}(s)+\tilde{R})$ into
+\eqref{eq:eager-ineq}. Finally, shifting $\tilde{u}:=\hat{u}-\min_{\tilde{\mathcal{M}}}\hat{u}$
+makes $\tilde{u}\ge0$ without changing any step inequality, giving a valid corner certificate
+with $2\tilde{R}/\tilde{S}=2R/S$.
+\end{proof}
+
+The equivalence $s\sim\tilde{s}$ of \cref{prop:quotient} preserves arm balance, step
+rewards, and which arm is taller along a forced chain. A macro-move from
+$s\in\mathcal{B}_w$ and its image from $\operatorname{canon}(s)$ therefore produce the same
+unordered branch lengths $\{\lambda_0,\lambda_1\}$ and the same canonical leaf multisets. So it is
+enough to check~\eqref{eq:eager-ineq} on canonical balanced representatives, which is what
+\code{corner\_checker} does, and this certifies all of
+$\mathcal{M}_{\mathrm{bal}}=\{s\in\mathcal{B}_w:\operatorname{canon}(s)\in\mathcal{M}_{\mathrm{canon}}\}$.
+At $W=16$, contraction cuts the state count by a factor of $2.36$ and changes the
+certified rate by only $5.2\times10^{-8}$ (\cref{tab:corner-results}).
+
+%======================================================================
+\section{Computation}\label{sec:computation}
+%======================================================================
+
+Every certificate is checked independently (\cref{sec:verification}), so none of the solver
+heuristics or data structures described in this section belong to the trusted base. Their
+only job is to find a good potential and store it, and the difficulty is one of scale: at
+width $W=24$ the fixed point has about six billion states, and it has to fit on a single
+workstation with $64$\,GiB of memory (throughout, $1\,\mathrm{GiB}=2^{30}$ bytes). Our Rust
+solver \code{corner-mem}~\cite{Repo} manages this with about five bytes per state and a
+little over four hours on $32$ cores; \cref{tab:budget} gives the breakdown. It relies on
+four standard ideas.
+
+\paragraph{Bit-parallel row step.}
+Represent $d\in\bits^w$ as a $w$-bit integer with index $1$ in the least significant bit,
+and set $v=\neg d\bmod 2^w$ and $m=(t\text{ if }b=1\text{ else }\neg t)\bmod 2^w$, so that
+$m$ marks the positions $j$ with $b=t_j$. The bit-parallel LCS identity of Crochemore et
+al.\ and Hyyr\"o~\cite{Crochemore2001,Hyyro2004} then evaluates \cref{def:rowstep} in five
+word operations:
+\[
+  p=v\mathbin{\&}m,\quad q=v+p,\quad
+  \rho(b,t,d)=\neg\bigl(q\mid(v-p)\bigr)\bmod 2^w,\quad
+  \kappa(b,t,d)=\lfloor q/2^w\rfloor.
+\]
+At startup the solver tests this word formula exhaustively, at small widths, against the
+scalar recurrence of \cref{def:rowstep}.
+
+\paragraph{Compact Elias--Fano state index.}
+Each canonical state in $\mathcal{B}_w$ combines a $2w$-bit window pair $(x,y)$ with a
+balanced arm pair $(d^v,d^h)$. There are $\binom{2w}{w}$ balanced arm pairs, and we rank
+them combinatorially by arm height $s_v=s_h$. We collapse the empty window buckets and
+store all reachable composite keys, in sorted order, in an Elias--Fano bit array, which
+still supports rank lookups in $O(1)$ time.
+
+\paragraph{Disk-partitioned breadth-first search.}
+The reachable canonical states are too many to discover with an in-memory hash table.
+Instead, \code{corner-mem} runs breadth-first search (BFS) across bucket partitions on local
+NVMe storage. It sorts and merges each frontier level in parallel, and switches to a
+read-only streaming scan once the late levels generate few new states.
+
+\paragraph{24-bit affine potentials and exact certification.}
+State potentials grow roughly linearly with the arm height $s_v\in\{0,\dots,w\}$. After we
+subtract an offset $\mathrm{off}_{s_v}$ that depends only on the height, the residual is
+small enough to store as a $24$-bit integer $u_{\mathrm{raw}}(s)$, and the potential is
+reconstructed as $U(s)=\mathrm{off}_{s_v}+\theta\cdot u_{\mathrm{raw}}(s)$, with a step
+$\theta\approx 200$ at $S=2^{30}$. Multithreaded Gauss--Seidel sweeps of value iteration
+refine the quantized potentials. A deterministic, read-only pass in $64$-bit arithmetic
+then computes the largest integer $R$ for which~\eqref{eq:eager-ineq} holds at every state.
+The smaller single-step instances that are checked in Lean ($W=8,12,16$) come from a
+separate standalone solver, \code{single\_step\_solver.cpp}, which works directly on
+canonical states with $|s_v-s_h|\le1$.
+
+%======================================================================
+\section{Verification}\label{sec:verification}
+%======================================================================
+
+\subsection{Lean~4 formalization and kernel-checked certificates}\label{sec:lean}
+
+Our formalization~\cite{Repo} targets Lean~4.36.0~\cite{Lean4} and uses only the core
+library, without Mathlib. It has three tracks: single-step binary certificates, contracted
+certificates, and $k$-ary certificates. Two goals pull in different directions here. The
+mathematical specification should be easy to read, and large certificates should be fast
+for the kernel to check. Every track therefore has two layers, a short soundness proof
+stated over lists and an executable checker over bit vectors that is proved equivalent to
+it.
+
+For single-step binary certificates, \code{CornerAutomaton/Sound.lean}
+formalizes \cref{def:state,def:rowstep,def:moves,lem:row-valid,thm:move-sound,prop:sym,def:cert,thm:corner-main}
+and ends with the finite bound:
+\begin{lstlisting}
+theorem CornerCert.lower {S R K : Nat} {mem u}
+    (h : CornerCert S R K mem u) (w : Nat)
+    (hstart : ∀ x y, x.length = w → y.length = w →
+      mem x y (List.replicate w 0) (List.replicate w 0))
+    (n m : Nat) (hm : n + w ≤ m) :
+    2 ^ (2 * m) * (R * n) ≤
+      S * (sumStr 2 m fun X => sumStr 2 m fun Y =>
+            diagMax (n + 2 * w) fun i j =>
+              lcs (X.take i) (Y.take j))
+        + 2 ^ (2 * m) * K
+\end{lstlisting}
+Here \code{sumStr 2 m f} sums \code{f} over $\bits^m$ and \code{diagMax r f} is
+$\max_{i+j=r}f(i,j)$.
+
+Lean~4's core library has no real numbers and no exponential function, so McDiarmid's
+inequality, on which \cref{prop:diag-limit} relies, is not available there. In its place we
+use an elementary fourth-moment bound over the integers
+(\code{RowAutomaton/\allowbreak DiagLimit.lean} for $k=2$, generalized to arbitrary
+$k\ge1$ in \code{CornerAutomaton/\allowbreak KaryDiagLimit.lean}). For uniform random
+strings over a $k$-letter alphabet $\Sigma_k=\{0,\dots,k-1\}$, write
+$\mathrm{total}_k(m):=k^{2m}\E[L_{m,k}]$ and $\mathrm{diagTotal}_k(n):=k^{2n}\E[D_{n,k}]$
+for the unnormalized LCS and diagonal-maximum sums.
+
+\begin{proposition}[Rational fourth-moment bridge]\label{prop:rational-limit}
+Let $k\ge1$ and $n\ge0$, and assume $\mathrm{total}_k(n)\le 2\,\mathrm{diagTotal}_k(n)$.
+Then
+\begin{equation}\label{eq:rational-fourth}
+  \bigl(2\,\mathrm{diagTotal}_k(n)-\mathrm{total}_k(n)\bigr)^4
+  \;\le\; C_k\,n^3\,k^{8n},
+\end{equation}
+where $C_2=3$ and $C_k=64$ for arbitrary $k\ge1$. Consequently, if
+$k^{2n}(R n)\le 2S\,\mathrm{diagTotal}_k(n)+k^{2n} C'$ for all $n$ (or for $k=2$,
+$4^n(R n)\le S\,\mathrm{diagTotal}_2(n)+4^n C'$), then for every rational $p/q$ strictly
+below the corresponding rate ($R/S$, or $2R/S$ for $k=2$) there exists $N$ such that
+$p\,k^{2m}m\le q\,\mathrm{total}_k(m)$ for all $m\ge N$.
+\end{proposition}
+
+The proof has two parts. A fourth-moment bound for a Doob martingale, combined with
+H\"older's inequality, gives~\eqref{eq:rational-fourth}. Superadditivity and monotonicity
+of $\mathrm{total}_k$ then carry the resulting estimate from one large block length to all
+large $m$. \Cref{app:bridge} sketches both parts; the complete argument is the Lean proof.
+
+\code{CornerCert.lower} and \cref{prop:rational-limit} together yield the general theorem
+\code{CornerCert.\allowbreak asymptotic\_total\_lower}.
+
+The executable checker lives in \code{CornerAutomaton/Fast.lean}. It
+stores potentials in a binary trie whose leaves are bit-packed \code{Nat} values with $32$
+entries each, and it folds Klein-4 symmetry and two-sided leading-ones erasure directly
+into lookup. (To avoid kernel blowup it uses arithmetic bit-masks rather than
+\code{Nat.xor}, and pre-reduced \code{Nat} literals.) The width-$16$ certificate \code{C16},
+with about $5.5$ million states, is split into a few thousand chunks. Every chunk is
+discharged by \code{decide +kernel}, never by \code{native\_decide}. The full check takes
+about an hour on $32$ cores (\cref{app:data} has the details) and proves both the finite
+bound \code{C16.lower\_bound} and its asymptotic corollary:
+\begin{lstlisting}
+theorem Stats.Sequences.C16.asymptotic_lower {p q : Nat}
+    (hq : 0 < q) (hlt : p * 16777216 < 2 * 6662927 * q) :
+    ∃ N, ∀ m, N ≤ m → p * 2 ^ (2 * m) * m ≤ q * total 2 m
+\end{lstlisting}
+Together with $\gamma=\lim_{m\to\infty}\E[L_m]/m$~\cite{ChvatalSankoff1975}, this proves
+\cref{thm:main-kernel}. Two smaller single-step certificates are checked directly in the
+repository: \code{C8} in the default \code{Stats} target and \code{C12} in
+\code{StatsCertificates} (\cref{tab:corner-results}).
+
+The two extensions behind our larger computer-assisted bounds are formalized in the same
+way, again using only the core library:
+\begin{itemize}[leftmargin=2em]
+\item \emph{Contracted certificates (\cref{lem:eager}).} \code{Eager.lean} and
+\code{EagerFast.lean} formalize eager contraction in pure \code{Nat} arithmetic and
+kernel-check the contracted certificates \code{E8}, \code{E12}, and \code{E16} exported from
+\code{corner-mem} (\cref{tab:corner-results}). \code{E16} checks nearly twice as fast as the
+single-step \code{C16}.
+\item \emph{$k$-ary certificates (\cref{prop:kary}).} \code{KarySound.lean},
+\code{KaryFast.lean}, and \code{KaryDiag\allowbreak Limit.lean} formalize $k$-ary soundness,
+invariance under $S_k\times\mathbb{Z}_2$ and two-sided leading-ones erasure, and the $k$-ary
+limit bridge. They kernel-check \code{K3W6} ($k=3$, $548$ states, $0.660694122$) and
+\code{K4W6} ($k=4$, $751$ states, $0.586890220$).
+\end{itemize}
+For every theorem in all three tracks, \code{\#print axioms} reports only Lean's three
+standard axioms: \code{propext}, \code{Classical.choice}, and \code{Quot.sound}.
+
+\subsection{Independent exact verifier}\label{sec:checker}
+
+The contracted certificates at $W=16,18,20,22,24$ are verified independently of
+\code{corner-mem} by a standalone C++17 program, \code{checker/corner\_checker.cpp}, which shares no
+code with the Rust solver. It memory-maps the \code{.ecert} file
+read-only, so it needs negligible memory of its own, and checks four things:
+\begin{enumerate}[label=(\arabic*),leftmargin=2em]
+\item the file is well formed: the header and file-size bounds hold, the raw and dense
+bucket tables are exact inverse bijections, the bucket offsets partition $[0,n)$ into
+contiguous ranges, and the Elias--Fano bit counts and select checkpoints are consistent;
+\item every canonical start state $\operatorname{canon}(x,y,0^w,0^w)$ is present;
+\item across all $n$ states, the state codes within each bucket are strictly increasing,
+and every state is balanced ($s_v=s_h$) and strictly canonical under Klein-4 and two-sided
+leading-ones erasure;
+\item every stored state has a macro-move $\alpha\in\{\mv{down},\mv{right}\}$ whose leaves
+all lie in the certificate and satisfy~\eqref{eq:eager-ineq} in exact $128$-bit integer
+arithmetic. For this check the verifier evaluates \cref{def:rowstep} by a direct scalar
+loop, not by the bit-parallel formula, and expands forced chains explicitly. By
+\cref{prop:quotient} the conclusion lifts to all of $\mathcal{M}_{\mathrm{bal}}$.
+\end{enumerate}
+The verifier itself is tested as well. A script, \code{test\_checker.sh}, compiles it under
+address and undefined-behavior sanitizers and confirms that it accepts valid certificates
+and rejects tampered ones: an incremented $R$, corrupted potentials, forged bucket or
+Elias--Fano directories, a negative $R$, and $128$-bit wraparound. Exporting \code{w16} to
+Lean~4 (\code{E16}) provides an end-to-end cross-check against the Lean kernel.
+\code{corner\_checker} verified all five contracted certificates at the exact $R$ reported
+by \code{corner-mem}; on $32$ threads even the largest takes under five minutes
+(\cref{tab:corner-results}).
+
+%======================================================================
+\section{Results and comparison}\label{sec:results}
+%======================================================================
+
+\Cref{tab:corner-results} reports our certified binary bounds. Every decimal rate $2R/S$ is
+truncated, not rounded. \Cref{thm:main-checker} corresponds to the last row of the table:
+\code{corner\_checker} accepts \code{w24.ecert}, and
+\cref{prop:quotient,lem:eager,thm:corner-main,prop:diag-limit} turn a verified certificate
+into the bound $\gamma\ge 2R/S$. (The rows \code{w16} and \code{E16} use the same contracted
+graph at two different scales $S$; see \cref{tab:params}.)
+
+\begin{table}[t]\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\makebox[\textwidth][c]{%
+\begin{tabular}{@{}rlrlllll@{}}\toprule
+$W$ & Variant & States & Growth & Bound $2R/S$ & Gain & Solve time / RAM & Check time\\\midrule
+\multicolumn{8}{@{}l}{\emph{Checked in the Lean~4 kernel}}\\
+ 8 & single (\code{C8})  & 1{,}573 & & 0.776735305 & & & 2.0\,s\\
+ 8 & eager (\code{E8})   & 717 & & 0.776737213 & & & 2.0\,s\\
+12 & single (\code{C12}) & 96{,}819 & & 0.788414478 & & & 28.7\,s\\
+12 & eager (\code{E12})  & 41{,}590 & & 0.788414001 & & & 73\,s\\
+16 & eager (\code{E16})  & 2{,}343{,}562 & & 0.794282674 & & & 34.5\,min\\
+16 & single (\code{C16}) & 5{,}524{,}553 & & \textbf{0.794282793} & & & 63.6\,min\\\midrule
+\multicolumn{8}{@{}l}{\emph{Checked by the independent C++ verifier}}\\
+16 & eager (\code{w16}) & 2{,}343{,}562 & & 0.794282741 & & 4.9\,s / 0.06\,GiB & 0.1\,s\\
+18 & eager (\code{w18}) & 17{,}155{,}784 & $\times7.32$ & 0.796247605 & $+0.001965$ & 16\,s / 0.31\,GiB & 0.6\,s\\
+20 & eager (\code{w20}) & 123{,}321{,}343 & $\times7.19$ & 0.797824800 & $+0.001577$ & 2.9\,min / 0.81\,GiB & 4.0\,s\\
+22 & eager (\code{w22}) & 871{,}104{,}657 & $\times7.06$ & 0.799118507 & $+0.001294$ & 23.2\,min / 5.99\,GiB & 31.8\,s\\
+24 & eager (\code{w24}) & 6{,}051{,}259{,}926 & $\times6.95$ & \textbf{0.800198854} & $+0.001080$ & 4.18\,h / 29.04\,GiB & 266\,s\\\bottomrule
+\end{tabular}}
+\caption{Binary balanced corner-automaton certificates. Bounds are truncated, not rounded.
+For the Lean-checked instances, both \code{lower\_bound} and \code{asymptotic\_lower} are
+kernel-checked, and the check time is that of the kernel. For the C++-checked eager
+instances, solve time and peak resident set size (RSS) are for \code{corner-mem} on $32$
+cores, and check time is for the independent \code{corner\_checker}; Growth and Gain
+compare the state count and the bound with the row above. The parameters $S$, $R$, $K$ of
+every certificate are listed in \cref{tab:params}.}\label{tab:corner-results}
+\end{table}
+
+\paragraph{Comparison with prior window-pair methods.}
+\Cref{tab:comparison} sets the balanced corner automaton beside the window-pair automata of
+Lueker~\cite{Lueker2009} and Heineman et al.~\cite{Heineman2024}. At a given accuracy,
+carrying an L-shaped dynamic-programming frontier cuts state counts by orders of magnitude:
+\code{C12}, with $9.68\times10^4$ states, already exceeds Lueker's window-pair bound at
+$\ell=15$ using roughly $1{,}850$ times fewer states; and width-$16$ corners ($5.52\times10^6$
+single-step states, $2.34\times10^6$ contracted) surpass the previous record $0.7927$ of
+Heineman et al.~\cite{Heineman2024} (raw window-pair space $4^{21}$) while remaining small
+enough for pure Lean~4 kernel checking.
+
+\begin{table}[t]\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llrll@{}}\toprule
+Method & Instance & Stored states & Bound (trunc.) & Verification\\\midrule
+Lueker window pairs~\cite{Lueker2009} & $\ell=15$ & $1.79\times10^8$ & 0.788071 & fixed-point solver\\
+Lueker window pairs~\cite{Heineman2024} & $\ell=21$ & $4^{21}$ (raw) & 0.792665992 & solver\\\midrule
+Balanced corner & $W=12$ (\code{C12}) & $9.68\times10^4$ & 0.788414478 & Lean~4 kernel (+ limit)\\
+Balanced corner & $W=16$ (\code{C16}) & $5.52\times10^6$ & 0.794282793 & Lean~4 kernel (+ limit)\\
+Balanced corner & $W=20$ (eager) & $1.23\times10^8$ & 0.797824800 & C++ checker\\
+Balanced corner & $W=24$ (eager) & $6.05\times10^9$ & 0.800198854 & C++ checker\\\bottomrule
+\end{tabular}
+\caption{Comparison of certified binary lower-bound methods by stored state count and
+achieved bound. The balanced-corner rows are from this paper.}\label{tab:comparison}
+\end{table}
+
+\paragraph{Empirical scaling.}
+Each increase of $W$ by $2$ multiplies the contracted state count by about $7$ (the Growth
+column of \cref{tab:corner-results}). Per unit of $W$ that is a factor
+falling slowly from $2.71$ to $2.64$, or about $2.67$ on average, compared with $4$ for
+window pairs. Write
+$\beta_W$ for the certified rate $2R/S$ at width $W$. The increments
+$\Delta_W=\beta_W-\beta_{W-2}$ (the Gain column) decay smoothly. If the loss from a finite window behaves like $c/W$, so that
+$\beta_W\approx\gamma-c/W$, then $\Delta_W\approx 2c/(W-1)^2$. The data fit this well, with
+$(W-1)^2\Delta_W/2\approx 0.285$ nearly constant. A heuristic extrapolation then gives
+$\beta_{24}+0.286/24\approx 0.8121$, in close agreement with Monte Carlo estimates of
+$\gamma\approx 0.8122$.
+
+%======================================================================
+\section{Extension to larger alphabets (\texorpdfstring{$k=3,4$}{k = 3, 4})}\label{sec:kary}
+%======================================================================
+
+Nothing in the corner construction is special to two letters. Let
+$\Sigma_k=\{0,\dots,k-1\}$ be a finite alphabet with $k\ge2$, and let
+$\gamma_k:=\lim_{n\to\infty}\E[L_{n,k}]/n$ be its Chv\'atal--Sankoff constant, where
+$L_{n,k}$ is the LCS length of two independent uniform strings in $\Sigma_k^n$. Appending
+one letter still changes $\lcs$ by $0$ or $1$, so the arms $d^v,d^h\in\bits^w$ remain
+binary. Only the windows $x,y\in\Sigma_k^w$ and the fresh letter $b\in\Sigma_k$ now range
+over $k$ symbols, and
+\cref{lem:lcs-basic,lem:rect,prop:diag-limit,lem:row-valid,thm:move-sound} carry over
+verbatim.
+
+The symmetry group grows. Bit complement ($S_2$) generalizes to the full symmetric group
+$S_k$ of alphabet permutations, giving $S_k\times\mathbb{Z}_2$ symmetry of order
+$2\cdot k!$ ($12$ for $k=3$, $48$ for $k=4$), and two-sided leading-ones erasure works as
+before. To define a canonical representative $\operatorname{canon}_k(s)$, we relabel the
+live letters by order of first appearance, zero the dead positions ($i\le\ell(d^v)$,
+$j\le\ell(d^h)$), and take the smaller of the unswapped and arm-swapped tuples.
+\Cref{prop:quotient} applies to $\operatorname{canon}_k$ in the same way.
+
+\begin{proposition}[$k$-ary corner certificates]\label{prop:kary}
+Let $k\ge2$, $w\ge1$, $S>0$, $R,K\ge0$, let $\mathcal{M}\subseteq\Sigma_k^{2w}\times\bits^{2w}$
+contain all start states $(x,y,0^w,0^w)$, and let $u:\mathcal{M}\to\{0,\dots,K\}$ satisfy:
+for every $s=(x,y,d^v,d^h)\in\mathcal{M}$, at least one move
+$\alpha\in\{\mv{down},\mv{right}\}$ has $\delta_\alpha(s,b)\in\mathcal{M}$ for all
+$b\in\Sigma_k$ and
+\begin{equation}\label{eq:kary-step}
+  k\bigl(u(s)+R\bigr)\;\le\;k\,S\,r_\alpha+\sum_{b=0}^{k-1}u\bigl(\delta_\alpha(s,b)\bigr).
+\end{equation}
+Then for all $n\ge0$ and $m\ge n+w$,
+\[
+  k^{2m}Rn\;\le\;2S\sum_{X,Y\in\Sigma_k^m}\max_{i+j=n+2w}\lcs(\pre{X}{i},\pre{Y}{j})+k^{2m}K,
+\]
+and hence $\gamma_k\ge R/S$.
+\end{proposition}
+
+\begin{proof}
+Let $\bar{F}_n(A,B,x,y)$ be the expectation of $\max_{i+j=n}\lcs(Ax\,\pre{X}{i},By\,\pre{Y}{j})$
+for independent i.i.d.\ uniform sequences $X,Y$ over $\Sigma_k$. Inducting on $n\ge0$ just as
+in \cref{thm:corner-main}---averaging over the $k$ uniform values of $b\in\Sigma_k$ and using
+\eqref{eq:kary-step} divided by $k$---gives
+$S(c_v+c_h)+Rn+u(s)\le 2S\,\bar{F}_n(A,B,x,y)+K$ for every valid state $s\in\mathcal{M}$.
+Evaluating at $(x,y,0^w,0^w)$, averaging over uniform $(U,V)\in\Sigma_k^m\times\Sigma_k^m$
+($m\ge n+w$), and multiplying by $k^{2m}$ proves the displayed bound. Taking $m=n+2w$ gives
+$\E[D_{n+2w}]\ge\frac{R}{2S}n-\frac{K}{2S}$, so $\gamma_k\ge 2\cdot\frac{R}{2S}=R/S$ by
+\cref{cor:diag-gamma}.
+\end{proof}
+
+The two kinds of certificate are normalized differently. In the binary
+inequality~\eqref{eq:cert-step} a reward counts with weight $S/2$, and the certified bound
+is $2R/S$. In~\eqref{eq:kary-step} it counts with weight $S$, which absorbs the factor of
+$2$ into $R$, so the certified bound is $R/S$. We keep both conventions because they are
+the ones that the certificate files and the two verifiers use.
+
+\paragraph{Solver and independent verifier.}
+For $k\ge3$ eager contraction is less attractive, because contracting a forced chain of
+length $\lambda\le w$ would branch into $k^\lambda$ leaves. Our Rust solver
+\code{corner-kary}~\cite{Repo} instead works directly on the single-step band
+$s_h-s_v\in\{0,1\}$, forcing \mv{right} whenever $s_h=s_v+1$. This keeps the branching
+factor equal to $k$, and the solver emits one-step certificates
+satisfying~\eqref{eq:kary-step}. Three details differ from the binary solver. Window
+letters are stored in two $w$-bit planes, so that equality masks feed into the same
+five-operation bit-parallel update. States are bucketed by arm pair, so that only live letters
+are compressed into per-bucket Elias--Fano arrays. And the Gauss--Seidel sweeps are damped, with factor $0.75$, to suppress an
+oscillation of period $2$.
+
+A second standalone C++17 verifier, \code{checker/corner\_kary\_checker.cpp},
+checks the resulting certificates. It shares no code with \code{corner-kary}. It
+memory-maps each \code{.kcert} file read-only and checks the header
+and section bounds, strict sorting, start-state completeness, strict
+$(S_k\times\mathbb{Z}_2)$-canonicality, the bounds $0\le u(s)\le K$, and
+inequality~\eqref{eq:kary-step}, the last in exact $128$-bit integer arithmetic using scalar
+dynamic programming and binary search. Its test suite (\code{test\_kary\_checker.sh}), run
+under sanitizers, confirms that it rejects an incremented $R$, a decremented $K$, corrupted
+potentials, a negative $R$, and an out-of-range $w$.
+
+\begin{theorem}[computer-assisted, independently verified; $k=3,4$]\label{thm:main-kary}
+\[
+  \gamma_3\ge\frac{746{,}843{,}079}{2^{30}}=0.695551819\ldots,
+  \qquad
+  \gamma_4\ge\frac{671{,}754{,}434}{2^{30}}=0.625620068\ldots;
+\]
+in particular, $\gamma_3>0.695551819$ and $\gamma_4>0.625620068$.
+\end{theorem}
+
+\noindent \Cref{thm:main-kary} follows from \cref{prop:quotient,prop:kary,prop:diag-limit}
+once \code{corner\_kary\_checker} has verified the certificates \code{k3w8.kcert} and
+\code{k4w7.kcert}. \Cref{tab:kary-results} puts these bounds in context.\footnote{In 2026,
+L.~Jack also contributed bounds $0.686509$ ($k=3$) and $0.617356$ ($k=4$) to the online
+\emph{Optimization Problems} leaderboard~\cite{Jack2026}; our $W=12$ certificates already
+exceed both, and $W=16$ ($k=3$) and $W=14$ ($k=4$) improve them by $+0.0090$ and
+$+0.0083$.} Already at $W=12$, with under $0.35$\,GiB of RAM, the corner automaton exceeds
+the previous published records of Rosenfeld~\cite{Rosenfeld2024} ($k=3$, obtained with
+$114$\,GB) and Heineman et al.~\cite{Heineman2024} ($k=4$). At $W=16$ for $k=3$ and $W=14$
+for $k=4$ it improves both records by $0.0113$, in under $4.1$\,GiB of RAM.
+
+\begin{table}[t]\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}rlrlll@{}}\toprule
+$k$ & Source / width $W$ & States & Bound (trunc.) & Solve time / RAM & Check time\\\midrule
+3 & Kiwi--Soto~\cite{KiwiSoto2009} & --- & 0.671697 & --- & ---\\
+3 & Heineman et al.~\cite{Heineman2024} & $\ell=9$ & 0.682218 & --- & ---\\
+3 & Rosenfeld~\cite{Rosenfeld2024} & $h=10$ & 0.68422 & 2.7\,h / 114\,GB & ---\\
+3 & Corner $W=10$ & 130{,}350 & 0.682855794 & 2.6\,s / 0.01\,GiB & 0.01\,s\\
+3 & Corner $W=12$ & 1{,}951{,}219 & 0.687867575 & 27\,s / 0.07\,GiB & 0.07\,s\\
+3 & Corner $W=14$ & 28{,}694{,}563 & 0.692496561 & 5.2\,min / 0.80\,GiB & 0.79\,s\\
+3 & Corner $W=16$ & 415{,}473{,}337 & \textbf{0.695551819} & 40.7\,min / 4.01\,GiB & 8.67\,s\\\midrule
+4 & Kiwi--Soto~\cite{KiwiSoto2009} & --- & 0.599248 & --- & ---\\
+4 & Heineman et al.~\cite{Heineman2024} & $\ell=8$ & 0.614333 & --- & ---\\
+4 & Corner $W=10$ & 435{,}473 & 0.614310855 & 8.3\,s / 0.04\,GiB & 0.06\,s\\
+4 & Corner $W=12$ & 10{,}705{,}767 & 0.620914294 & 2.4\,min / 0.32\,GiB & 0.75\,s\\
+4 & Corner $W=14$ & 260{,}436{,}573 & \textbf{0.625620068} & 35.5\,min / 3.17\,GiB & 15.3\,s\\\bottomrule
+\end{tabular}
+\caption{Proved lower bounds for ternary ($k=3$) and quaternary ($k=4$) alphabets. All
+balanced-corner entries are single-step certificates ($s_h-s_v\in\{0,1\}$) verified in exact
+$128$-bit arithmetic by \code{corner\_kary\_checker}, whose running time is the check time
+shown. Their parameters $R$ and $K$ are listed in \cref{tab:params}.}\label{tab:kary-results}
+\end{table}
+
+%======================================================================
+\section{Discussion and data availability}\label{sec:discussion}
+%======================================================================
+
+\paragraph{Use of AI tools.}
+Large language model coding agents (Claude and Gemini/Antigravity), working under human
+direction, assisted in exploring candidate automaton designs, in implementing the Rust/C++
+solvers and standalone verifiers, in developing the Lean~4 formalization and verification
+scripts, and in editing and drafting portions of this manuscript. The author reviewed and
+edited the content and takes full responsibility for it. No bound in this paper rests on
+trusting the output of these agents or of the solvers. As explained in \cref{sec:intro},
+\cref{thm:main-kernel} rests on the Lean~4 kernel and the classical limit, and
+\cref{thm:main-checker,thm:main-kary} rest on the two standalone verifiers. The verifiers
+were written with AI assistance like the rest of the code. To keep that trust small, each
+is short (a few hundred lines; \cref{app:data}), shares no code with the solvers, and is
+tested against tampered certificates (\cref{sec:checker,sec:kary}); the binary verifier is
+also cross-checked against the Lean kernel at width $16$. Every proof in the paper is
+self-contained and short enough to be verified directly by a human reader.
+
+\paragraph{Open directions.}
+\begin{enumerate}[label=(\arabic*),leftmargin=2em]
+\item \emph{Closing the remaining formal gaps.} Connecting \code{asymptotic\_total\_lower}
+to a real-number definition of $\gamma_k$ (as in~\cite{Tomar2026}) would yield end-to-end
+Lean~4 theorems on $\gamma_k\in\mathbb{R}$, and scaling \code{EagerFast.lean} to contracted
+$W=18$ (about $17$ million states) or larger $k$-ary widths would push the
+kernel-checked records further.
+\item \emph{Larger alphabets and multiple strings.} First-appearance canonicalization caps
+the number of distinct symbols in a length-$2w$ window pair at $\min(k,2w)$, so extending
+\code{corner-kary} to $k\ge5$ (or to $k=3,W=18$ and $k=4,W=16$, each near $6\times10^9$
+states) is straightforward. Extending dynamic-programming frontiers to three or more
+strings~\cite{KiwiSoto2009} is harder, because the boundary of a three-dimensional corner
+consists of three $w\times w$ faces, with $O(w^2)$ entries rather than $O(w)$.
+\item \emph{Analytic policies.} Inspecting the optimal policies encoded by the width-$24$
+potential may suggest human-readable steering rules with provable lower bounds or guide
+tighter state-space abstractions.
+\end{enumerate}
+
+\section*{Data availability}
+The Lean~4 formalization, Rust/C++ solvers, standalone C++17 verifiers, sanitizer test
+suites, certificate generators, and step-by-step build instructions are archived in the
+companion repository~\cite{Repo} (tagged \code{corner-automata-2026}; see
+\code{scripts/corner\_automaton/README.md}). The Lean-checked certificates \code{C8}, \code{C12}, \code{E8}, \code{E12}, \code{K3W6}, and
+\code{K4W6} are tracked directly in the repository, and the generated Lean modules for
+\code{C16} and \code{E16} can be rebuilt from scratch using \code{gen\_lean.py} and
+\code{gen\_lean\_eager.py}. The four large verified
+certificate files (\code{w22.ecert}, \code{w24.ecert}, \code{k3w8.kcert}, and
+\code{k4w7.kcert}) are archived on Zenodo~\cite{ZenodoCerts} at
+\url{https://doi.org/10.5281/zenodo.24492459}. Because multithreaded Gauss--Seidel sweeps
+are not bitwise deterministic, re-running a solver from scratch may shift stored potentials
+by a few units of $R$, whereas the read-only certification passes and standalone verifiers
+are deterministic. The sizes and SHA-256 digests of the archived certificate files are listed in
+\cref{app:data}.
+
+\appendix
+
+%======================================================================
+\section{Proof of \texorpdfstring{\cref{prop:quotient}}{the canonical quotient proposition}}\label{app:quotient}
+%======================================================================
+
+\begin{proof}[Proof of \cref{prop:quotient}]
+For~(a), fix an arm $d\in\bits^w$: if $t,\tilde{t}\in\bits^w$ agree at all live positions
+$i>\ell(d)$, then so do $\bar{t}$ and $\bar{\tilde{t}}$, and zeroing positions $1,\dots,\ell(d)$
+makes $\operatorname{zeroLead}_1(t,d)=\operatorname{zeroLead}_1(\tilde{t},d)$ and
+$\operatorname{zeroLead}_1(\bar{t},d)=\operatorname{zeroLead}_1(\bar{\tilde{t}},d)$. Since
+applying a Klein-4 element merely permutes the four Klein-4 images, $s\sim\tilde{s}$ implies
+that $s$ and $\tilde{s}$ produce the exact same four post-erasure candidates, so
+$\operatorname{canon}(s)=\operatorname{canon}(\tilde{s})$. Conversely,
+$\operatorname{canon}(s)$ is itself one of the four post-erasure images of $s$, so
+$s\sim\operatorname{canon}(s)$; if $\operatorname{canon}(s)=\operatorname{canon}(\tilde{s})$,
+choosing the composed Klein-4 element between $s$ and $\tilde{s}$ shows $s\sim\tilde{s}$
+(and that $\sim$ is an equivalence relation).
+
+For~(b), the proof of \cref{prop:sym}(b) gives $N_j=T_j=j$ for all $0\le j\le\ell(d)$, so
+the first $\ell(d)$ bits of $\rho(b,t,d)$ equal $1$ and $\ell(\rho(b,t,d))\ge\ell(d)$; if
+$\ell(d)=r\ge1$, then $d_2=\dots=d_r=1$ gives $\ell(d'\kappa)\ge r-1$. By Klein-4 symmetry
+(\cref{prop:sym}(a) and arm swap), it suffices to check a \mv{down} step when $s$ and
+$\tilde{s}$ have identical arms $(d^v,d^h)$ and agree on all parent live positions
+($i>\ell(d^v)$ and $j>\ell(d^h)$). Both earn $d^v_1$ and, by \cref{prop:sym}(b), share the
+same child arms $\hat{d}^h=\rho(b,y,d^h)$ and $\hat{d}^v=(d^v)'\kappa(b,y,d^h)$. Every
+horizontal index $j$ that is live in the child satisfies $j>\ell(\hat{d}^h)\ge\ell(d^h)$, so
+$j$ was already live in the parent and $y_j=\tilde{y}_j$. On the shifted vertical window
+$x'b$, position $w$ equals $b$ in both children, and every child-live index $1\le i<w$
+satisfies $i>\ell(\hat{d}^v)\ge\ell(d^v)-1$, so $i+1>\ell(d^v)$ was live in the parent and
+$(x'b)_i=x_{i+1}=\tilde{x}_{i+1}=(\tilde{x}'b)_i$. Thus
+$\delta_{\mv{down}}(s,b)\sim\delta_{\mv{down}}(\tilde{s},b)$, and pulling back
+$u_{\mathrm{canon}}$ along $\operatorname{canon}$ preserves every certificate inequality.
+\end{proof}
+
+%======================================================================
+\section{Proof of \texorpdfstring{\cref{thm:complete}}{the completeness theorem}}\label{app:complete}
+%======================================================================
+
+\begin{proof}[Proof of \cref{thm:complete}]
+Fix $w\ge1$ and $\varepsilon>0$. Write $\mathcal{S}_w:=\bits^{4w}$, and for
+$s=(x,y,d^v,d^h)\in\mathcal{S}_w$ write $r_{\mv{down}}(s):=d^v_1$,
+$r_{\mv{right}}(s):=d^h_1$, $s_v(s):=\sum_{r=1}^w d^v_r$, and $s_h(s):=\sum_{r=1}^w d^h_r$.
+
+\emph{Step 1: Discounted Bellman fixed point and stationary drift inequality.}
+Fix $\beta\in(0,1)$ (chosen explicitly in Step~3) and define
+$T_\beta:\mathbb{R}^{\mathcal{S}_w}\to\mathbb{R}^{\mathcal{S}_w}$ by
+\[
+  (T_\beta V)(s)
+  :=\max_{\alpha\in\{\mv{down},\mv{right}\}}
+    \Bigl(\frac{r_\alpha(s)}{2}+\frac{\beta}{2}\bigl(V(\delta_\alpha(s,0))+V(\delta_\alpha(s,1))\bigr)\Bigr)
+  \qquad(s\in\mathcal{S}_w).
+\]
+Starting from $V^{(0)}\equiv0$, set $V^{(m+1)}:=T_\beta V^{(m)}$ for $m\ge0$. Because $T_\beta$
+is coordinatewise nondecreasing and $r_\alpha(s)\in\bits$, induction on $m$ gives
+$0\le V^{(m)}(s)\le V^{(m+1)}(s)\le\frac{1}{2(1-\beta)}$ for all $m\ge0$ and
+$s\in\mathcal{S}_w$ (if $V^{(m)}\le\frac{1}{2(1-\beta)}$ pointwise, then
+$V^{(m+1)}(s)\le\frac12+\frac{\beta}{2(1-\beta)}=\frac{1}{2(1-\beta)}$). For each
+$s\in\mathcal{S}_w$, the bounded nondecreasing sequence $\bigl(V^{(m)}(s)\bigr)_{m\ge0}$
+therefore converges to a finite limit $V_\beta(s)\in\bigl[0,\frac{1}{2(1-\beta)}\bigr]$, and
+continuity of $\max$ on $\mathbb{R}^2$ gives $V_\beta=T_\beta V_\beta$, i.e.,~\eqref{eq:bellman-disc}
+holds for every $s\in\mathcal{S}_w$.
+
+Since $\mathcal{S}_w$ is finite and nonempty, $V_\beta$ attains its minimum
+$m_\beta:=\min_{z\in\mathcal{S}_w}V_\beta(z)=V_\beta(s_{\min})\ge0$ at some
+$s_{\min}\in\mathcal{S}_w$. Put $g_\beta:=(1-\beta)m_\beta\ge0$ and
+$h_\beta(s):=V_\beta(s)-m_\beta\ge0$. For each $s\in\mathcal{S}_w$, choose
+$\alpha=\alpha_\beta(s)\in\{\mv{down},\mv{right}\}$ attaining the maximum
+in~\eqref{eq:bellman-disc}, and write $s_b:=\delta_\alpha(s,b)$ for $b\in\bits$. Since
+$V_\beta(s_b)\ge m_\beta$ and $1-\beta>0$, we have
+$(1-\beta)\frac{V_\beta(s_0)+V_\beta(s_1)}{2}\ge(1-\beta)m_\beta=g_\beta$, so
+\begin{align}
+  \frac{r_\alpha(s)}{2}+\frac{h_\beta(s_0)+h_\beta(s_1)}{2}
+  &=\frac{r_\alpha(s)}{2}+\frac{\beta}{2}\bigl(V_\beta(s_0)+V_\beta(s_1)\bigr) \nonumber\\
+  &\qquad\quad{}+\frac{1-\beta}{2}\bigl(V_\beta(s_0)+V_\beta(s_1)\bigr)-m_\beta \nonumber\\
+  &\ge V_\beta(s)+g_\beta-m_\beta \;=\; h_\beta(s)+g_\beta.\label{eq:undisc-step}
+\end{align}
+
+\emph{Step 2: Lower-bounding $g_\beta$ by alternating $w$-blocks from $s_{\min}$.}
+Fix an integer $M\ge3$ and put $P:=2Mw$. Let $(\alpha_0,\dots,\alpha_{P-1})$ be the
+deterministic schedule that alternates $w$ \mv{down} moves with $w$ \mv{right} moves for $M$
+cycles: for each $k\in\{1,\dots,M\}$ (starting at $t_k:=2(k-1)w$) and $0\le i<w$, set
+$\alpha_{t_k+i}:=\mv{down}$ and $\alpha_{t_k+w+i}:=\mv{right}$. Let $B_1,\dots,B_P$ be
+independent uniform bits in $\bits$, and define $S_0:=s_{\min}$ and
+$S_{t+1}:=\delta_{\alpha_t}(S_t,B_{t+1})$ for $0\le t<P$.
+
+For each $0\le t<P$, equation~\eqref{eq:bellman-disc} at $S_t$ gives
+$V_\beta(S_t)\ge\frac{r_{\alpha_t}(S_t)}{2}+\frac{\beta}{2}\bigl(V_\beta(\delta_{\alpha_t}(S_t,0))+V_\beta(\delta_{\alpha_t}(S_t,1))\bigr)$.
+Because $S_t$ is a function of $(B_1,\dots,B_t)$ and $B_{t+1}$ is uniform on $\bits$ and
+independent of $(B_1,\dots,B_t)$, taking expectations over $(B_1,\dots,B_P)$ yields
+$\E[V_\beta(S_t)]\ge\E\bigl[r_{\alpha_t}(S_t)/2\bigr]+\beta\,\E[V_\beta(S_{t+1})]$.
+Multiplying by $\beta^t$ and summing over $t=0,\dots,P-1$ telescopes to
+\begin{align*}
+  m_\beta=V_\beta(s_{\min})
+  &\ge\sum_{t=0}^{P-1}\beta^t\,\E\Bigl[\frac{r_{\alpha_t}(S_t)}{2}\Bigr]+\beta^P\,\E[V_\beta(S_P)]\\
+  &\ge\beta^P\,\E\Bigl[\sum_{t=0}^{P-1}\frac{r_{\alpha_t}(S_t)}{2}\Bigr]+\beta^P m_\beta,
+\end{align*}
+using $r_{\alpha_t}(S_t)\ge0$, $\beta^t\ge\beta^P$, and $V_\beta(S_P)\ge m_\beta$.
+
+For each bit sequence $(B_1,\dots,B_P)\in\bits^P$, write
+$S_t=(x^{(t)},y^{(t)},d^{v,(t)},d^{h,(t)})$ and define integer counters
+$(c_v^{(t)},c_h^{(t)})$ by setting $c_v^{(0)}:=s_h(S_0)$, $c_h^{(0)}:=s_v(S_0)$, and
+\[
+  (c_v^{(t+1)},c_h^{(t+1)}):=
+  \begin{cases}
+    (c_v^{(t)}+d^{v,(t)}_1,\;c_h^{(t)}) & \text{if }\alpha_t=\mv{down},\\
+    (c_v^{(t)},\;c_h^{(t)}+d^{h,(t)}_1) & \text{if }\alpha_t=\mv{right}.
+  \end{cases}
+\]
+At every step, $(c_v^{(t+1)}+c_h^{(t+1)})-(c_v^{(t)}+c_h^{(t)})=r_{\alpha_t}(S_t)$. Moreover,
+using $\sum_{j=1}^w\rho(b,z,d)_j=\sum_{j=1}^w d_j+\kappa(b,z,d)$ (\cref{def:rowstep}) as in
+\cref{thm:move-sound}, induction on $t$ gives
+$c_v^{(t)}+s_v(S_t)=c_h^{(t)}+s_h(S_t)=:C^{(t)}$ for all $0\le t\le P$ (the swapped initial
+values make both $c_v^{(0)}+s_v(S_0)=c_h^{(0)}+s_h(S_0)$ and $c_v^{(0)}+c_h^{(0)}=C^{(0)}$
+equal $s_v(S_0)+s_h(S_0)$, even when $S_0$ is unbalanced).
+
+Fix a cycle $k\in\{1,\dots,M\}$, put $t:=t_k$, and write
+$\xi^{(k)}=\xi_1\cdots\xi_w:=B_{t+1}\cdots B_{t+w}$ and
+$\eta^{(k)}=\eta_1\cdots\eta_w:=B_{t+w+1}\cdots B_{t+2w}$:
+\begin{itemize}[leftmargin=2em]
+\item Write $d^{v,(t)}=e_1\cdots e_w$. Over the $w$ \mv{down} moves at steps
+$t,\dots,t+w-1$ (\cref{def:moves}), induction on $i\in\{0,\dots,w\}$ shows that $x^{(t+i)}$
+ends with $\xi_1\cdots\xi_i$, $d^{v,(t+i)}$ begins with $e_{i+1}\cdots e_w$, and
+$c_v^{(t+i)}=c_v^{(t)}+\sum_{r=1}^i e_r$. At $i=w$, we have $x^{(t+w)}=\xi^{(k)}$ and
+$c_v^{(t+w)}=c_v^{(t)}+s_v(S_t)=C^{(t)}$.
+\item Over the $w$ \mv{right} moves at steps $t+w,\dots,t+2w-1$, both
+$x^{(t+w+j)}=\xi^{(k)}$ and $c_v^{(t+w+j)}=C^{(t)}$ stay unchanged for $0\le j\le w$, while
+$d^{v,(t+w+j)}=\rho(\eta_j,\xi^{(k)},d^{v,(t+w+j-1)})$ for $1\le j\le w$. Define
+$G(i,j):=C^{(t)}+\sum_{r=1}^i d^{v,(t+w+j)}_r$ for $0\le i,j\le w$. Then $G(0,j)=C^{(t)}$,
+$G(i,0)\ge C^{(t)}$, and, by \cref{def:rowstep},
+$G(i,j)=\max\bigl(G(i-1,j),G(i,j-1),G(i-1,j-1)+\ind{\xi_i=\eta_j}\bigr)$ for $1\le i,j\le w$.
+By \cref{lem:lcs-basic}(a) (for $ij=0$), \cref{lem:lcs-basic}(d) (for $i,j\ge1$), and
+induction on $i+j$,
+$G(i,j)\ge C^{(t)}+\lcs(\pre{\xi^{(k)}}{i},\pre{\eta^{(k)}}{j})$ for all $0\le i,j\le w$; at
+$(w,w)$ this gives
+$C^{(t+2w)}=c_v^{(t+2w)}+s_v(S_{t+2w})=G(w,w)\ge C^{(t)}+\lcs(\xi^{(k)},\eta^{(k)})$.
+\end{itemize}
+Summing over $k=1,\dots,M$ yields $C^{(P)}-C^{(0)}\ge\sum_{k=1}^M\lcs(\xi^{(k)},\eta^{(k)})$.
+Since $c_v^{(0)}+c_h^{(0)}=C^{(0)}\ge0$ and
+$c_v^{(P)}+c_h^{(P)}=2C^{(P)}-s_v(S_P)-s_h(S_P)\ge 2C^{(P)}-2w$, we obtain
+\begin{align*}
+  \sum_{t=0}^{P-1}\frac{r_{\alpha_t}(S_t)}{2}
+  =\frac{c_v^{(P)}+c_h^{(P)}-C^{(0)}}{2}
+  &\ge\bigl(C^{(P)}-C^{(0)}\bigr)+\frac{C^{(0)}}{2}-w\\
+  &\ge\sum_{k=1}^M\lcs\bigl(\xi^{(k)},\eta^{(k)}\bigr)-w.
+\end{align*}
+Each block pair $(\xi^{(k)},\eta^{(k)})$ is uniform on $\bits^w\times\bits^w$, so taking
+expectations gives $\E\bigl[\sum_{t=0}^{P-1}r_{\alpha_t}(S_t)/2\bigr]\ge M\,\E[L_w]-w$. Since
+$\lcs(0,0)=\lcs(1,1)=1$ and $\lcs(0,1)=\lcs(1,0)=0$ by \cref{lem:lcs-basic}(a),(d), we have
+$\E[L_1]=1/2$, and \cref{lem:lcs-basic}(c) gives $\E[L_w]\ge w\,\E[L_1]=w/2$; hence
+$M\,\E[L_w]-w\ge(M-2)w/2\ge w/2>0$ for $M\ge3$. Combining
+$(1-\beta^P)m_\beta\ge\beta^P(M\,\E[L_w]-w)$ with
+$0<1-\beta^P=(1-\beta)\sum_{j=0}^{P-1}\beta^j<(1-\beta)P$ (as $\beta\in(0,1)$ and $P=2Mw\ge6$)
+yields
+\begin{equation}\label{eq:gbeta-lb}
+  g_\beta=(1-\beta)m_\beta
+  \;\ge\;\frac{(1-\beta)\beta^P}{1-\beta^P}\bigl(M\,\E[L_w]-w\bigr)
+  \;>\;\beta^{2Mw}\Bigl(\frac{\E[L_w]}{2w}-\frac{1}{2M}\Bigr).
+\end{equation}
+
+\emph{Step 3: Parameter choice and rounding to an integer certificate.}
+Put $g_0:=\E[L_w]/(2w)\ge 1/4>0$ and $\varepsilon':=\min(\varepsilon,g_0)\in(0,g_0]$. Set
+$M:=\max(3,\lceil 4/\varepsilon'\rceil)$, so $\frac{1}{2M}\le\frac{\varepsilon'}{8}$ and
+$g_0-\frac{1}{2M}\ge g_0-\frac{\varepsilon'}{8}\ge\frac78 g_0>0$. Let
+$\theta:=\frac{g_0-\varepsilon'/4}{g_0-\varepsilon'/8}\in(0,1)$ (as
+$g_0-\varepsilon'/4\ge\frac34 g_0>0$) and set $\beta:=\theta^{1/(2Mw)}\in(0,1)$, so that
+$\beta^{2Mw}=\theta$ and~\eqref{eq:gbeta-lb} gives
+$g_\beta>\beta^{2Mw}(g_0-\varepsilon'/8)=g_0-\varepsilon'/4>0$.
+
+Choose an integer $S>\max(8/\varepsilon',\,1/g_\beta)$ and define
+$u(s):=\lfloor S\,h_\beta(s)\rfloor\ge0$ for $s\in\mathcal{S}_w$,
+$R:=\lfloor S\,g_\beta\rfloor-1\ge0$ (as $S g_\beta>1$), and $K:=\max_{s\in\mathcal{S}_w}u(s)\ge0$.
+Because $u(s)\le S h_\beta(s)$, $R\le S g_\beta-1$, and $S h_\beta(s_b)<u(s_b)+1$, multiplying
+\eqref{eq:undisc-step} by $2S$ at $\alpha=\alpha_\beta(s)$ gives
+\begin{align*}
+  2\bigl(u(s)+R\bigr)
+  &\le 2S\bigl(h_\beta(s)+g_\beta\bigr)-2\\
+  &\le S\,r_\alpha(s)+S\,h_\beta(s_0)+S\,h_\beta(s_1)-2
+  \;<\;S\,r_\alpha(s)+u(s_0)+u(s_1).
+\end{align*}
+Thus $(S,R,K,\mathcal{S}_w,u)$ satisfies \cref{def:cert}. Moreover, $R>S g_\beta-2$ and
+$4/S<\varepsilon'/2$ give
+\[
+  \frac{2R}{S}\;>\;2g_\beta-\frac{4}{S}
+  \;>\;2\Bigl(g_0-\frac{\varepsilon'}{4}\Bigr)-\frac{\varepsilon'}{2}
+  \;=\;\frac{\E[L_w]}{w}-\varepsilon'\;\ge\;\frac{\E[L_w]}{w}-\varepsilon.
+\]
+Finally, every corner certificate obeys $2R/S\le\gamma$ (\cref{thm:corner-main}), while
+$\E[L_w]/w\to\gamma$ as $w\to\infty$: for any $\eta>0$, pick $w\ge1$ with
+$\E[L_w]/w\ge\gamma-\eta/2$ and take $\varepsilon=\eta/2$ above to get $2R/S\ge\gamma-\eta$.
+Hence the supremum equals $\gamma$.
+\end{proof}
+
+%======================================================================
+\section{Sketch of the fourth-moment bridge}\label{app:bridge}
+%======================================================================
+
+This appendix sketches the proof of \cref{prop:rational-limit}. The complete argument is
+the Lean development described in \cref{sec:lean}.
+
+\begin{proof}[Proof sketch of \cref{prop:rational-limit}]
+\emph{Fourth-moment concentration.}
+Writing $\mu_{i,j}:=k^n\E[L_{i,j}]$, \cref{lem:rect} gives $2k^n \mu_{i,j}\le\mathrm{total}_k(n)$
+whenever $i+j=n$. Since $L_{0,n}=L_{n,0}=0$, on each pair $(X,Y)\in\Sigma_k^n\times\Sigma_k^n$
+the positive excess $\bigl(2k^{2n}D_{n,k}(X,Y)-\mathrm{total}_k(n)\bigr)_+$ is at most
+$2k^n\max_{1\le i\le n-1}\bigl(k^n L_{i,n-i}(X,Y)-\mu_{i,n-i}\bigr)_+$. For each interior
+split $1\le i\le n-1$, $L_{i,n-i}$ is $1$-Lipschitz in $n$ independent uniform letters, so an
+integer Doob-martingale fourth-moment expansion over the $k^n$ active letter pairs (multiplied
+by $k^n$ for the unused suffix letters) yields
+$\sum_{X,Y\in\Sigma_k^n}(k^n L_{i,n-i}-\mu_{i,n-i})^4\le\tilde{c}_k n^2 k^{6n}$ with
+$\tilde{c}_2=\tfrac{3}{16}$ and $\tilde{c}_k=4$ in general. Summing over the $n-1<n$ interior
+splits and applying H\"older's inequality across the $k^{2n}$ pairs $(X,Y)$ bounds
+$\bigl(\sum_{X,Y}(2k^{2n}D_{n,k}-\mathrm{total}_k(n))\bigr)^4=k^{8n}(2\,\mathrm{diagTotal}_k(n)-\mathrm{total}_k(n))^4$
+by $(k^{2n})^3(2k^n)^4\cdot\tilde{c}_k n^3 k^{6n}=16\tilde{c}_k n^3 k^{16n}$; dividing by
+$k^{8n}$ gives~\eqref{eq:rational-fourth} with $C_k=16\tilde{c}_k$ (\code{diagTotalK\_fourth\_bound}).
+
+\emph{Amplification to all large $m$ (\code{asymptotic\_total\_lower\_of\_diag\_bound\_k}).}
+Set $\tilde{R}=2R$ under the binary hypothesis and $\tilde{R}=R$ in general. Given
+$p/q<\tilde{R}/S$, put $P'=2pS+1$ and $Q'=2qS$, so $P'S+1\le\tilde{R}Q'$. Choosing an even
+block length $n$ large enough that the sublinear error $(C_k S^4 Q'^4 n^3)^{1/4}$ and constant
+$C'Q'$ are absorbed by $(\tilde{R}Q'-P'S)n\ge n$ gives $P'\,k^{2n}n\le Q'\,\mathrm{total}_k(n)$.
+Writing any $m\ge(2pS+1)n$ as $m=tn+r$ with $0\le r<n$ and $t\ge 2pS+1$, superadditivity
+($t\,k^{2tn}\mathrm{total}_k(n)\le k^{2n}\mathrm{total}_k(tn)$) and monotonicity
+($k^{2r}\mathrm{total}_k(tn)\le\mathrm{total}_k(tn+r)$) imply $p\,k^{2m}m\le q\,\mathrm{total}_k(m)$.
+\end{proof}
+
+%======================================================================
+\section{Certificate data and implementation statistics}\label{app:data}
+%======================================================================
+
+\Cref{tab:params} lists the parameters of every certificate reported in
+\cref{tab:corner-results,tab:kary-results}, and \cref{tab:budget} breaks down the cost of
+the largest computation.
+
+\paragraph{Lean checks.}
+In \code{CornerAutomaton/}, the files \code{Sound.lean} and \code{Fast.lean} have $812$
+and $1{,}085$ lines. The width-$16$ certificate \code{C16} ($S=2^{24}$, $R=6{,}662{,}927$,
+$K=97{,}128{,}899$) is partitioned into $2{,}704$ chunks of $2{,}048$ states, spread across
+$68$ check modules and $169$ trie data modules, which amounts to $320$\,MB of generated Lean
+source. Its full check completes in $63$\,min $36$\,s on $32$ cores. The contracted
+certificate \code{E16} checks in $34.5$\,min on $32$ cores, which is $1.84$ times faster.
+
+\paragraph{Verifiers.}
+The two verifiers in \code{checker/} are short: \code{corner\_checker.cpp} has $586$
+lines and \code{corner\_kary\_checker.cpp} has $416$. On $32$ threads,
+\code{corner\_checker} verifies the five contracted certificates in times ranging from
+$0.1$\,s at $W=16$ to $266.0$\,s at $W=24$. The $k$-ary solver \code{corner-kary} needs
+$1.09$ bytes per state at $k=4$, $W=14$ for its per-bucket Elias--Fano arrays.
+
+\begin{table}[!ht]\centering\footnotesize
+\begin{tabular}{@{}rrlrrrr@{}}\toprule
+$k$ & $W$ & Certificate & States & $S$ & $R$ & $K$\\\midrule
+2 &  8 & single (\code{C8})  & 1{,}573 & $2^{20}$ & 407{,}233 & 2{,}929{,}321\\
+2 &  8 & eager (\code{E8})   & 717 & $2^{20}$ & 407{,}234 & ---\\
+2 & 12 & single (\code{C12}) & 96{,}819 & $2^{22}$ & 1{,}653{,}425 & 17{,}936{,}764\\
+2 & 12 & eager (\code{E12})  & 41{,}590 & $2^{20}$ & 413{,}356 & ---\\
+2 & 16 & eager (\code{E16})  & 2{,}343{,}562 & $2^{24}$ & 6{,}662{,}926 & ---\\
+2 & 16 & single (\code{C16}) & 5{,}524{,}553 & $2^{24}$ & 6{,}662{,}927 & 97{,}128{,}899\\
+2 & 16 & eager (\code{w16}) & 2{,}343{,}562 & $2^{30}$ & 426{,}427{,}300 & ---\\
+2 & 18 & eager (\code{w18}) & 17{,}155{,}784 & $2^{30}$ & 427{,}482{,}178 & ---\\
+2 & 20 & eager (\code{w20}) & 123{,}321{,}343 & $2^{30}$ & 428{,}328{,}928 & ---\\
+2 & 22 & eager (\code{w22}) & 871{,}104{,}657 & $2^{30}$ & 429{,}023{,}482 & ---\\
+2 & 24 & eager (\code{w24}) & 6{,}051{,}259{,}926 & $2^{30}$ & 429{,}603{,}489 & ---\\\midrule
+3 & 10 & single & 130{,}350 & $2^{30}$ & 733{,}210{,}826 & 8{,}292{,}670{,}831\\
+3 & 12 & single & 1{,}951{,}219 & $2^{30}$ & 738{,}592{,}185 & 10{,}120{,}451{,}548\\
+3 & 14 & single & 28{,}694{,}563 & $2^{30}$ & 743{,}562{,}521 & 11{,}960{,}314{,}348\\
+3 & 16 & single (\code{k3w8}) & 415{,}473{,}337 & $2^{30}$ & 746{,}843{,}079 & 13{,}837{,}144{,}994\\\midrule
+4 & 10 & single & 435{,}473 & $2^{30}$ & 659{,}611{,}259 & 8{,}741{,}675{,}660\\
+4 & 12 & single & 10{,}705{,}767 & $2^{30}$ & 666{,}701{,}647 & 10{,}658{,}547{,}634\\
+4 & 14 & single (\code{k4w7}) & 260{,}436{,}573 & $2^{30}$ & 671{,}754{,}434 & 12{,}610{,}236{,}163\\\bottomrule
+\end{tabular}
+\caption{Parameters of the certificates in \cref{tab:corner-results,tab:kary-results}. The
+certified bound is $2R/S$ for $k=2$ and $R/S$ for $k=3,4$ (\cref{sec:kary}). Eager
+certificates carry no potential bound $K$ (\cref{lem:eager}).}\label{tab:params}
+\end{table}
+
+\begin{table}[!ht]\centering\small
+\begin{tabular}{@{}lll@{}}\toprule
+Component & Per state & Total\\\midrule
+Elias--Fano state dictionary & $1.78$ bytes & $10.02$\,GiB\\
+$24$-bit potentials & $3.00$ bytes & $16.91$\,GiB\\
+Static arrays in total & $4.78$ bytes & \\
+Peak RSS of the whole run & $5.15$ bytes & $29.04$\,GiB\\\midrule
+Breadth-first search ($256$ partitions, $97$ levels) & & $2{,}965$\,s at $6.3$\,GiB peak RSS\\
+Whole pipeline on $32$ cores & & $4.18$\,h ($15{,}064$\,s)\\
+Certificate file written & & $27.35$\,GiB\\\bottomrule
+\end{tabular}
+\caption{Memory and time used by \code{corner-mem} for the width-$24$ certificate
+($6{,}051{,}259{,}926$ states). The pipeline comprises BFS, indexing, solving,
+certification, and writing the certificate.}\label{tab:budget}
+\end{table}
+
+\paragraph{Archived certificate files.}
+The four certificate files archived on Zenodo~\cite{ZenodoCerts}, with their sizes and
+SHA-256 digests, are:
+\begin{itemize}[leftmargin=2em]
+\item \code{w22.ecert} ($k=2$, $3.81$\,GiB, $R=429{,}023{,}482$):\\
+{\footnotesize\texttt{053070b6d5dcd4ca56b09414185f37b993864843b86bb9f8ec176a6634c2ea8e}}
+\item \code{w24.ecert} ($k=2$, $27.35$\,GiB, $R=429{,}603{,}489$):\\
+{\footnotesize\texttt{16e42a929577f3078f8e44824e9aaaad0176c185af7641e28af975b0d784d4b2}}
+\item \code{k3w8.kcert} ($k=3$, $2.71$\,GiB, $R=746{,}843{,}079$):\\
+{\footnotesize\texttt{7f976c9195624b028495ee194f9235b2814cba871d2fd0d58861cb4ba5d6cdf7}}
+\item \code{k4w7.kcert} ($k=4$, $1.70$\,GiB, $R=671{,}754{,}434$):\\
+{\footnotesize\texttt{616f8e31b407427c88697e09847679faf4f98791ec24e459351e195474648688}}
+\end{itemize}
+
+\bibliographystyle{abbrvnat}
+\bibliography{references}
+
+\end{document}

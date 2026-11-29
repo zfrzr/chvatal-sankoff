@@ -1,0 +1,9 @@
+name = "stats"
+defaultTargets = ["Stats"]
+
+[[lean_lib]]
+name = "Stats"
+
+# Large generated certificates; not part of the default build.
+[[lean_lib]]
+name = "StatsCertificates"
