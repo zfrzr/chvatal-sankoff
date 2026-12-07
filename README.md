@@ -2,8 +2,9 @@
 
 Formal Lean 4 proofs, solvers, standalone exact verifiers, and manuscript for:
 
-> **Zachary Frazier**, *Certified lower bounds above 0.8 for the Chvátal–Sankoff constant via a symmetric dynamic-programming automaton* (2026).
+> **Zachary Frazier**, *Certified lower bounds above 0.8 for the Chvátal–Sankoff constant via a symmetric dynamic-programming automaton*, Hexagon preprint [hexagon:2612.00653v1](https://hexagonmath.org/2612.00653v1), 2026.
 
+- **Preprint (Hexagon):** <https://hexagonmath.org/2612.00653v1> ([PDF](https://hexagonmath.org/pdf/2612.00653v1))
 - **Paper (release [`corner-automata-2026`](https://github.com/zfrzr/chvatal-sankoff/releases/tag/corner-automata-2026)):** [`docs/paper/paper.pdf`](docs/paper/paper.pdf) ([source](docs/paper/paper.tex))
 - **Archived large certificates (Zenodo):** <https://doi.org/10.5281/zenodo.24492459>
 
