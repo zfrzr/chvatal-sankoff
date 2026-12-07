@@ -381,7 +381,7 @@ $u$, $uv$ concatenation, and $\pre{u}{i}:=u_1\cdots u_{\min(i,|u|)}$ the prefix 
 $i$ letters (so $\pre{u}{i}=u$ when $i\ge|u|$, matching Lean's \code{List.take}). For a
 predicate $P$, $\ind{P}\in\bits$ is its indicator.
 
-\begin{lemma}\label{lem:lcs-basic}
+\begin{lemma}\label[lemma]{lem:lcs-basic}
 For all words $u,u',v,v'\in\bits^*$ and bits $a,b\in\bits$:
 \begin{enumerate}[label=\textup{(\alph*)}]
 \item $\lcs(u,v)=\lcs(v,u)$ and $\lcs(u,v)\le\min(|u|,|v|)$;
@@ -421,7 +421,7 @@ By \cref{lem:lcs-basic}(a),(b), $D_r$ depends only on $X_1,\dots,X_r,Y_1,\dots,Y
 satisfies $D_r\le D_{r+1}$, $D_{2m}\ge L_m$, and $D_r\le r/2$. The next two results show
 that maximizing over the split $i+j=r$ does not raise the asymptotic rate above $\gamma/2$.
 
-\begin{lemma}\label{lem:rect}
+\begin{lemma}\label[lemma]{lem:rect}
 For all $i,j\ge0$, $\E[L_{i,j}]\le\gamma\,(i+j)/2$.
 \end{lemma}
 
@@ -432,7 +432,7 @@ gives $\E[L_{i+j}]\ge\E[L_{i,j}]+\E[L_{j,i}]=2\E[L_{i,j}]$. Since
 $\E[L_{i+j}]\le\gamma(i+j)$, the claim follows.
 \end{proof}
 
-\begin{proposition}\label{prop:diag-limit}
+\begin{proposition}\label[proposition]{prop:diag-limit}
 For every $r\ge1$,
 \[
   \E\bigl[L_{\lfloor r/2\rfloor}\bigr]\;\le\;\E[D_r]\;\le\;\frac{\gamma r}{2}+\sqrt{r\ln(r+1)}+\frac12.
@@ -460,7 +460,7 @@ $D_r\le(\frac{\gamma r}{2}+s)+\frac{r}{2}\ind{D_r\ge\gamma r/2+s}$; taking expec
 Dividing by $r$ and letting $r\to\infty$ gives $\E[D_r]/r\to\gamma/2$.
 \end{proof}
 
-\begin{corollary}\label{cor:diag-gamma}
+\begin{corollary}\label[corollary]{cor:diag-gamma}
 If there exist constants $r_0,k_0\in\mathbb{R}$ and $w\ge0$ such that
 $\E[D_{n+2w}]\ge r_0 n-k_0$ for all $n\ge1$, then $\gamma\ge 2r_0$.
 \end{corollary}
@@ -514,7 +514,7 @@ $\lambda_b$, $\mathcal{L}_\alpha(s,b)$ & length of the forced chain on branch $b
 
 Fix a half-width $w\ge1$; the total frontier width is $W=2w$.
 
-\begin{definition}\label{def:state}
+\begin{definition}\label[definition]{def:state}
 A \emph{corner state} is a quadruple $(x,y,d^v,d^h)$ with windows $x,y\in\bits^w$ and
 \emph{arms} $d^v,d^h\in\bits^w$. Write their prefix sums as
 $V_i=\sum_{r=1}^i d^v_r$ and $H_j=\sum_{r=1}^j d^h_r$ for $0\le i,j\le w$, and their total
@@ -551,7 +551,7 @@ $d^h$ and tells us whether the bottom-right corner rose by $0$ or by $1$. This $
 \emph{carry} becomes the new last increment of $d^v$. A \mv{right} move is the mirror image,
 reading a bit from $Y$.
 
-\begin{definition}\label{def:rowstep}
+\begin{definition}\label[definition]{def:rowstep}
 Given a fresh bit $b\in\bits$, a window $t=t_1\cdots t_w\in\bits^w$, and an arm
 $d=d_1\cdots d_w\in\bits^w$, define integers $T_j$ and $N_j$ for $0\le j\le w$ by
 $T_0=N_0=0$ and, for $j=1,\dots,w$,
@@ -575,7 +575,7 @@ $\sum_{j=1}^w \rho(b,t,d)_j = \sum_{j=1}^w d_j + \kappa(b,t,d)$. This same uncap
 recurrence appears verbatim in our Lean~4 formalization, in the Rust solver, and in the
 independent C++ verifier.
 
-\begin{definition}\label{def:moves}
+\begin{definition}\label[definition]{def:moves}
 Let $s=(x,y,d^v,d^h)$ be a corner state, with $x=x_1x'$, $y=y_1y'$, $d^v=d^v_1(d^v)'$, and
 $d^h=d^h_1(d^h)'$.
 \begin{itemize}[leftmargin=2em]
@@ -600,7 +600,7 @@ $\kappa(b,y,d^h)$ and $d^v$ loses $d^v_1$, so $(s_h'-s_v')=(s_h-s_v)+d^v_1$; on
 \mv{right}, $(s_h'-s_v')=(s_h-s_v)-d^h_1$. This observation is the basis of the contraction
 in \cref{sec:eager}.
 
-\begin{example}\label{ex:corner}
+\begin{example}\label[example]{ex:corner}
 Take $w=3$ and the state $(x,y,d^v,d^h)=(101,011,100,010)$, which is valid with equality for
 $(2,2;01,10)$ (\cref{fig:corner}). A \mv{down} move banks reward $d^v_1=1$ into $c_v$
 ($c_v'=3$, $c_h'=2$), shifts $x_1=1$ into $A$ ($A'=011$), and updates $d^h=010$ along
@@ -619,7 +619,7 @@ $s_h'-s_v'=1=d^v_1$, as the gap formula above predicts.
 
 \subsection{Soundness of the moves}
 
-\begin{lemma}\label{lem:row-valid}
+\begin{lemma}\label[lemma]{lem:row-valid}
 In \cref{def:rowstep}, let $U,V\in\bits^*$ and $c\ge0$ satisfy
 $c+T_j\le\lcs(U,V\,\pre{t}{j})$ for all $0\le j\le w$. Then
 $c+N_j\le\lcs(Ub,V\,\pre{t}{j})$ for all $0\le j\le w$.
@@ -681,7 +681,7 @@ Formally, write $\bar{t}$ for the bitwise complement of $t\in\bits^w$, let
 $\ell(d)=\max\{r\ge0:d_1=\dots=d_r=1\}$ be the number of leading $1$-bits of $d$, and let
 $\operatorname{zeroLead}_1(t,d)$ be obtained from $t$ by setting $t_1=\dots=t_{\ell(d)}:=0$.
 
-\begin{proposition}\label{prop:sym}
+\begin{proposition}\label[proposition]{prop:sym}
 For all $b\in\bits$ and $t,d\in\bits^w$:
 \begin{enumerate}[label=\textup{(\alph*)}]
 \item \emph{Bit complement:} $\rho(\bar{b},\bar{t},d)=\rho(b,t,d)$ and
@@ -724,7 +724,7 @@ never matter again on later steps, for two reasons: $\rho$ never shortens a lead
 $1$-bits, and shifting an arm left by one cell drops at most its first $1$-bit, which is
 the very cell whose window letter slides off the front.
 
-\begin{proposition}[Canonical quotient equivariance]\label{prop:quotient}
+\begin{proposition}[Canonical quotient equivariance]\label[proposition]{prop:quotient}
 For every half-width $w\ge1$:
 \begin{enumerate}[label=\textup{(\alph*)}]
 \item The relation $\sim$ is an equivalence relation on $\bits^{4w}$ satisfying
@@ -766,7 +766,7 @@ When we follow the chosen moves for $n$ random steps, the intermediate potential
 telescope, and what remains is an average reward of at least $R/S$ per step, up to a total
 error of at most $K/S$.
 
-\begin{definition}\label{def:cert}
+\begin{definition}\label[definition]{def:cert}
 A \emph{corner certificate} of half-width $w$ consists of integers $S>0$, $R\ge0$, $K\ge0$,
 a set $\mathcal{M}\subseteq\bits^{4w}$ of corner states, and a potential
 $u:\mathcal{M}\to\{0,\dots,K\}$ such that:
@@ -932,7 +932,7 @@ or, after multiplying by $2^{w+1}$ to clear every denominator,
 \end{split}
 \end{equation}
 
-\begin{lemma}[Eager contraction soundness]\label{lem:eager}
+\begin{lemma}[Eager contraction soundness]\label[lemma]{lem:eager}
 Let $\mathcal{M}_{\mathrm{bal}}\subseteq\mathcal{B}_w$ contain all start states
 $(x,y,0^w,0^w)$, and suppose $U:\mathcal{M}_{\mathrm{bal}}\to\mathbb{Z}$ and integers
 $S>0$, $R\ge0$ satisfy: every $s\in\mathcal{M}_{\mathrm{bal}}$ has a macro-move
@@ -1073,7 +1073,7 @@ strings over a $k$-letter alphabet $\Sigma_k=\{0,\dots,k-1\}$, write
 $\mathrm{total}_k(m):=k^{2m}\E[L_{m,k}]$ and $\mathrm{diagTotal}_k(n):=k^{2n}\E[D_{n,k}]$
 for the unnormalized LCS and diagonal-maximum sums.
 
-\begin{proposition}[Rational fourth-moment bridge]\label{prop:rational-limit}
+\begin{proposition}[Rational fourth-moment bridge]\label[proposition]{prop:rational-limit}
 Let $k\ge1$ and $n\ge0$, and assume $\mathrm{total}_k(n)\le 2\,\mathrm{diagTotal}_k(n)$.
 Then
 \begin{equation}\label{eq:rational-fourth}
@@ -1258,7 +1258,7 @@ live letters by order of first appearance, zero the dead positions ($i\le\ell(d^
 $j\le\ell(d^h)$), and take the smaller of the unswapped and arm-swapped tuples.
 \Cref{prop:quotient} applies to $\operatorname{canon}_k$ in the same way.
 
-\begin{proposition}[$k$-ary corner certificates]\label{prop:kary}
+\begin{proposition}[$k$-ary corner certificates]\label[proposition]{prop:kary}
 Let $k\ge2$, $w\ge1$, $S>0$, $R,K\ge0$, let $\mathcal{M}\subseteq\Sigma_k^{2w}\times\bits^{2w}$
 contain all start states $(x,y,0^w,0^w)$, and let $u:\mathcal{M}\to\{0,\dots,K\}$ satisfy:
 for every $s=(x,y,d^v,d^h)\in\mathcal{M}$, at least one move
@@ -1413,7 +1413,7 @@ are deterministic. The sizes and SHA-256 digests of the archived certificate fil
 \appendix
 
 %======================================================================
-\section{Proof of \texorpdfstring{\cref{prop:quotient}}{the canonical quotient proposition}}\label{app:quotient}
+\section{Proof of \texorpdfstring{\cref{prop:quotient}}{the canonical quotient proposition}}\label[appendix]{app:quotient}
 %======================================================================
 
 \begin{proof}[Proof of \cref{prop:quotient}]
@@ -1446,7 +1446,7 @@ $u_{\mathrm{canon}}$ along $\operatorname{canon}$ preserves every certificate in
 \end{proof}
 
 %======================================================================
-\section{Proof of \texorpdfstring{\cref{thm:complete}}{the completeness theorem}}\label{app:complete}
+\section{Proof of \texorpdfstring{\cref{thm:complete}}{the completeness theorem}}\label[appendix]{app:complete}
 %======================================================================
 
 \begin{proof}[Proof of \cref{thm:complete}]
@@ -1604,7 +1604,7 @@ Hence the supremum equals $\gamma$.
 \end{proof}
 
 %======================================================================
-\section{Sketch of the fourth-moment bridge}\label{app:bridge}
+\section{Sketch of the fourth-moment bridge}\label[appendix]{app:bridge}
 %======================================================================
 
 This appendix sketches the proof of \cref{prop:rational-limit}. The complete argument is
@@ -1637,7 +1637,7 @@ Writing any $m\ge(2pS+1)n$ as $m=tn+r$ with $0\le r<n$ and $t\ge 2pS+1$, superad
 \end{proof}
 
 %======================================================================
-\section{Certificate data and implementation statistics}\label{app:data}
+\section{Certificate data and implementation statistics}\label[appendix]{app:data}
 %======================================================================
 
 \Cref{tab:params} lists the parameters of every certificate reported in
