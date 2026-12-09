@@ -1,5 +1,7 @@
 # Certified Lower Bounds Above 0.8 for the Chvátal–Sankoff Constant via a Symmetric Dynamic-Programming Automaton
 
+> **Continued in [zfrzr/certified-combinatorics](https://github.com/zfrzr/certified-combinatorics)** ([`projects/chvatal-sankoff`](https://github.com/zfrzr/certified-combinatorics/tree/chvatal-sankoff/v1/projects/chvatal-sankoff), tag `chvatal-sankoff/v1`, same content). This repository stays as it is, because the paper cites it; later work, and the shared Lean library, are developed there.
+
 Formal Lean 4 proofs, solvers, standalone exact verifiers, and manuscript for:
 
 > **Zachary Frazier**, *Certified lower bounds above 0.8 for the Chvátal–Sankoff constant via a symmetric dynamic-programming automaton*, Hexagon preprint [hexagon:2612.00653v1](https://hexagonmath.org/2612.00653v1), 2026.
